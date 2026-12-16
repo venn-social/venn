@@ -27,7 +27,7 @@ npm run test        # Vitest unit tests
 npm run test:e2e    # Playwright E2E (builds + starts a production server first)
 ```
 
-Requires Node 24 (see `.nvmrc`) — `nvm use` picks it up automatically if you have nvm.
+Requires Node 24 (see `.nvmrc`). With [fnm](../docs/SETUP.md#3-install-node--git--github-cli) set up as in the setup guide, it switches automatically when you `cd` here; with nvm, run `nvm use`.
 
 ## Design tokens
 

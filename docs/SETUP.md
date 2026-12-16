@@ -66,14 +66,18 @@ brew --version    # should print "Homebrew 4.x"
 ## 3. Install Node + Git + GitHub CLI
 
 ```bash
-brew install node@20 git gh
-brew link node@20
+brew install fnm git gh
+echo 'eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell zsh)"' >> ~/.zshrc
+source ~/.zshrc
+fnm install 24 && fnm default 24
 ```
+
+We install Node through [fnm](https://github.com/Schniz/fnm), a version manager, rather than a fixed `brew install node@…`. The web app pins **Node 24** in [`web/.nvmrc`](../web/.nvmrc), and fnm switches to it automatically whenever you `cd` into the repo, so you never have to think about Node versions. (Already use nvm? That works too — `nvm install 24`, then `nvm use` in `web/`.)
 
 Verify:
 
 ```bash
-node --version    # v20.x.x
+node --version    # v24.x.x
 npm --version     # 10.x or later
 git --version     # 2.40+
 gh --version      # any 2.x
@@ -159,14 +163,25 @@ Restart your Claude Code session for the plugins to register. Then `/help` lists
 
 ---
 
-## 7. Configure the Notion MCP server
+## 7. Connect Claude to Notion
 
-The Notion MCP gives Claude direct access to the [Venn Notion HQ](https://www.notion.so/HQ-34ac60c854a2805fa3b9cc6da0380285) so it can create tasks, link PRs, and read meeting notes — exactly the workflow described in [`CLAUDE.md`](../CLAUDE.md) rule 2.
+Claude needs access to the [Venn Notion HQ](https://www.notion.so/HQ-34ac60c854a2805fa3b9cc6da0380285) so it can create tasks, link PRs, and read meeting notes — exactly the workflow described in [`CLAUDE.md`](../CLAUDE.md) rule 2.
 
-1. **Wait for the Notion invite from step 0** to land — you need to be a member of the workspace before this works.
-2. Create a personal Notion integration: go to [notion.so/my-integrations](https://www.notion.so/my-integrations) → **New integration** → name it "claude-yourname", workspace "venn", capabilities: read + update + insert content. Copy the secret (starts with `ntn_`).
-3. In Notion HQ, open the [Tasks](https://www.notion.so/34ac60c854a2800ca903ef85907bec3e) and [Meetings](https://www.notion.so/34ac60c854a2801cb5eff8a694dba2d4) databases, click `…` → **Connections** → add your integration. Repeat for any other pages Claude needs to touch.
-4. Add the MCP server to your Claude config (`~/.claude/mcp.json`):
+**Wait for the Notion invite from step 0** to land first — you need to be a member of the workspace before either option below works.
+
+### Option A (recommended): the claude.ai Notion connector
+
+1. At [claude.ai](https://claude.ai) → **Settings → Connectors**, connect **Notion** and sign in with the account that's in the Venn workspace.
+2. Restart Claude Code. The connector follows your Anthropic login, so it's available in VS Code and the terminal with nothing to configure and no token stored on disk.
+3. Check it: ask Claude to "fetch the venn tasks database in Notion". It should describe the database's fields (Status, Task type, PR Link, …).
+
+### Option B: a local Notion MCP server with your own integration token
+
+Use this if you can't use the claude.ai connector.
+
+1. Create a personal Notion integration: go to [notion.so/my-integrations](https://www.notion.so/my-integrations) → **New integration** → name it "claude-yourname", workspace "venn", capabilities: read + update + insert content. Copy the secret (starts with `ntn_`).
+2. In Notion HQ, open the [Tasks](https://www.notion.so/34ac60c854a2800ca903ef85907bec3e) and [Meetings](https://www.notion.so/34ac60c854a2801cb5eff8a694dba2d4) databases, click `…` → **Connections** → add your integration. Repeat for any other pages Claude needs to touch.
+3. Add the MCP server to your Claude config (`~/.claude/mcp.json`):
 
 ```json
 {
@@ -191,11 +206,13 @@ Replace `YOUR_NTN_TOKEN_HERE` with the secret you just created. Restart Claude C
 ## 8. Clone the repo
 
 ```bash
-mkdir -p ~/GitProjects && cd ~/GitProjects
+mkdir -p ~/Developer/venn-social && cd ~/Developer/venn-social
 git clone git@github.com:venn-social/venn.git
 cd venn
 code .   # open in VS Code
 ```
+
+`~/Developer` is the folder macOS expects code to live in (Finder gives it a special icon), and grouping by GitHub org keeps things tidy if you clone other `venn-social` repos later. Any location works — nothing in the repo depends on the path.
 
 If you see "Permission denied (publickey)", your GitHub SSH key isn't set up — re-run `gh auth login` from step 3.
 
