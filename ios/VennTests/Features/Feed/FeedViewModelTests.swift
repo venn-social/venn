@@ -378,7 +378,10 @@ struct FeedQuickActionTests {
         #expect(viewModel.lastQuickActionMessage == "Added to your collection")
 
         await viewModel.performQuickAction(.watchlist, mediaID: UUID(), viewerID: UUID())
-        #expect(viewModel.lastQuickActionMessage == "Added to your watchlist")
+        // From ``SavedShelf``, not spelled out: the literal here said
+        // "Added to your watchlist" long after the shelf stopped being
+        // called that.
+        #expect(viewModel.lastQuickActionMessage == SavedShelf.confirmation)
     }
 
     @Test
