@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// Compact rating display — a single accent star plus the value, formatted
-/// to one decimal place (e.g. "★ 4.5").
+/// Compact display of a *provider's* score — a single accent star plus the
+/// value, formatted to one decimal place (e.g. "★ 4.5").
+///
+/// For a provider's rating only, which is a real number out of ten and
+/// reads correctly as one. venn's own rating is a three-way sentiment and
+/// must not come through here: showing "Like" as "★ 3.0" made a positive
+/// verdict look like a mediocre review. Use ``SentimentMark`` for that.
 struct RatingLabel: View {
     let value: Double
     /// The number's colour. The star stays accent either way.

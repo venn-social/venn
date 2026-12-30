@@ -66,14 +66,30 @@ describe("FeedRow", () => {
     expect(screen.getByText("2023")).toBeDefined();
   });
 
-  it("shows the rating when there is one", () => {
+  it("shows the sentiment in the words it was given in, not as a score", () => {
+    // The display used to be `★ 4.5`. A star out of five reads as a score,
+    // and venn's rating is a three-way sentiment — so "Like" came back
+    // looking like a mediocre review of something the person enjoyed.
     render(<FeedRow post={post({ rating: 4.5 })} />);
-    expect(screen.getByText("4.5")).toBeDefined();
+    expect(screen.getByText("Liked")).toBeDefined();
+    expect(screen.queryByText("4.5")).toBeNull();
   });
 
-  it("shows no rating when there isn't one", () => {
+  it("marks a loved post differently from a liked one", () => {
+    render(<FeedRow post={post({ rating: 5 })} />);
+    expect(screen.getByText("Loved")).toBeDefined();
+  });
+
+  it("marks a disliked post", () => {
+    render(<FeedRow post={post({ rating: 1 })} />);
+    expect(screen.getByText("Disliked")).toBeDefined();
+  });
+
+  it("shows no sentiment when the post was logged without one", () => {
     render(<FeedRow post={post()} />);
-    expect(screen.queryByText("4.5")).toBeNull();
+    for (const label of ["Loved", "Liked", "Disliked"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
   });
 
   it("shows the caption only when there is one", () => {
@@ -86,10 +102,10 @@ describe("FeedRow", () => {
     expect(screen.getByRole("link", { name: /Ada/ }).getAttribute("href")).toBe("/ada");
   });
 
-  it("prints the title, the creator and the rating on the artwork", () => {
+  it("prints the title, the creator and the sentiment on the artwork", () => {
     const { container } = render(<FeedRow post={post({ rating: 4.5 })} />);
     const cover = container.querySelector("img")?.closest(".relative");
-    for (const text of ["Past Lives", "2023 · Celine Song", "4.5"]) {
+    for (const text of ["Past Lives", "2023 · Celine Song", "Liked"]) {
       expect(cover?.contains(screen.getByText(text))).toBe(true);
     }
   });

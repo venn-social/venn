@@ -28,7 +28,7 @@ final class ComposerViewModel {
 
     /// The three-way sentiment rating the user can express.
     /// Nil means the user tapped Skip — the post is logged without a rating.
-    enum RatingChoice: Equatable, CaseIterable {
+    enum RatingChoice: Equatable, Hashable, CaseIterable {
         case love, like, dislike
 
         var title: String {

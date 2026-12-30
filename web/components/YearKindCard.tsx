@@ -1,5 +1,6 @@
 import type { KindStats } from "@/lib/yearInReview";
-import { StarIcon } from "@/components/Icon";
+import { SentimentMark, sentimentLabel } from "@/components/SentimentMark";
+import { ratingToChoice } from "@/lib/compose";
 
 const PLURAL: Record<KindStats["kind"], string> = {
   movie: "Movies",
@@ -10,6 +11,8 @@ const PLURAL: Record<KindStats["kind"], string> = {
 
 /** One media kind's totals. Ports YearInReviewKindCard.swift. */
 export function YearKindCard({ stats }: { stats: KindStats }) {
+  // The sentiment the year's average lands nearest to.
+  const typical = ratingToChoice(stats.avgRating);
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-(--color-separator) p-4">
       <div className="flex flex-col gap-0.5">
@@ -25,9 +28,15 @@ export function YearKindCard({ stats }: { stats: KindStats }) {
         <p className="text-xl font-semibold tabular-nums text-(--color-text-primary)">
           {stats.consumedCount}
         </p>
-        {stats.avgRating !== null && (
+        {typical && (
+          // The average of a three-point scale is not a number anybody can
+          // read: `★ 3.7` across a year of Love, Like and Dislike says
+          // less than "mostly liked" does, and implies a precision the
+          // scale never had. Same vocabulary as a single post, so the card
+          // and the feed agree.
           <p className="flex items-center gap-1 text-sm font-semibold text-(--color-text-primary)">
-            <StarIcon size={14} className="text-(--color-accent)" /> {stats.avgRating.toFixed(1)}
+            <SentimentMark choice={typical} size={14} average />
+            <span className="text-(--color-text-secondary)">{sentimentLabel(typical, true)}</span>
           </p>
         )}
       </div>

@@ -201,7 +201,7 @@ private struct ComposerCandidateView: View {
                 pushRating = true
             }
             SecondaryButton(
-                title: "Add to Watchlist",
+                title: LocalizedStringKey(SavedShelf.wantLabel(for: candidate.kind)),
                 isEnabled: viewModel.submitState != .submitting
             ) {
                 Task { await handleWatchlist() }

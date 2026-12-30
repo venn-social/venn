@@ -152,7 +152,9 @@ struct ProfileView: View {
         let all = shelf == .collection ? snapshot.collection : snapshot.watchlist
         let shown = kindFilter.map { kind in all.filter { $0.media.kind == kind } } ?? all
         let emptyMessage: LocalizedStringKey = if all.isEmpty {
-            shelf == .collection ? "Nothing in your collection yet." : "Your watchlist is empty."
+            shelf == .collection
+                ? "Nothing in your collection yet."
+                : LocalizedStringKey(SavedShelf.emptyMessage)
         } else {
             "Nothing of that type here yet."
         }

@@ -5,11 +5,15 @@ import { useState } from "react";
 import { BookmarkIcon, CheckIcon, StarIcon } from "@/components/Icon";
 import { addToHall, removeFromHall, type MediaStanding } from "@/lib/hallOfFame";
 import { logFromFeed, removeFromLibrary, saveToWatchlist } from "@/lib/library";
+import type { MediaKind } from "@/lib/media";
+import { onShelfLabel, SAVED_SHELF, wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
 interface MediaActionsProps {
   userId: string;
   mediaId: string;
+  /** Picks the verb: you read a book and watch a film. */
+  mediaKind: MediaKind;
   /** Where this title already sits for this person. Null means untouched. */
   initialStanding: MediaStanding | null;
 }
@@ -32,7 +36,7 @@ type Slot = "log" | "watchlist" | "profile";
  * thing in a hall of things you loved). The profile is additive on top of a
  * log, so putting something there when it is already logged asks nothing.
  */
-export function MediaActions({ userId, mediaId, initialStanding }: MediaActionsProps) {
+export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: MediaActionsProps) {
   const router = useRouter();
   const [standing, setStanding] = useState(initialStanding);
   const [confirming, setConfirming] = useState<Slot | null>(null);
@@ -47,11 +51,11 @@ export function MediaActions({ userId, mediaId, initialStanding }: MediaActionsP
   function displaces(slot: Slot): string | null {
     if (slot === "watchlist" && inCollection) {
       return inProfile
-        ? "This is in your collection and on your profile. Move it to your watchlist?"
-        : "This is in your collection. Move it to your watchlist?";
+        ? `This is in your collection and on your profile. Move it to ${SAVED_SHELF}?`
+        : `This is in your collection. Move it to ${SAVED_SHELF}?`;
     }
     if ((slot === "log" || slot === "profile") && onWatchlist) {
-      return "This is on your watchlist. Move it to your collection?";
+      return `This is in ${SAVED_SHELF}. Move it to your collection?`;
     }
     return null;
   }
@@ -120,7 +124,7 @@ export function MediaActions({ userId, mediaId, initialStanding }: MediaActionsP
           <CheckIcon size={18} />
         </Control>
         <Control
-          label={onWatchlist ? "On your watchlist" : "Add to watchlist"}
+          label={onWatchlist ? onShelfLabel() : wantLabel(mediaKind)}
           active={onWatchlist}
           disabled={busy}
           onClick={() => press("watchlist")}

@@ -399,8 +399,25 @@ struct FeedQuickActionTests {
 /// The labels the menu shows, which have to match web's FeedItemMenu.
 struct LibraryQuickActionTests {
     @Test
-    func offersLogThenWatchlistWithWebsLabels() {
-        #expect(LibraryQuickAction.allCases.map(\.title) == ["Log", "Add to Watchlist"])
+    func offersLogThenSaveWithWebsLabels() {
+        #expect(
+            LibraryQuickAction.allCases.map { $0.title(for: .movie) }
+                == ["Log", "Want to watch"]
+        )
+    }
+
+    @Test
+    func namesTheSaveActionInTheVerbThatFitsTheKind() {
+        // "Add to Watchlist" on a novel told readers, quietly, that this app
+        // was built for films and they were a guest. Matches web's
+        // `wantLabel`.
+        #expect(LibraryQuickAction.watchlist.title(for: .book) == "Want to read")
+        #expect(LibraryQuickAction.watchlist.title(for: .album) == "Want to listen")
+        #expect(LibraryQuickAction.watchlist.title(for: .show) == "Want to watch")
+        // Log says the same thing whatever it is.
+        for kind in MediaKind.allCases {
+            #expect(LibraryQuickAction.log.title(for: kind) == "Log")
+        }
     }
 
     @Test

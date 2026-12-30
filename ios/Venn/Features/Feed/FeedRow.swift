@@ -134,8 +134,10 @@ struct FeedRow<Overlay: View>: View {
             .frame(maxWidth: .infinity)
             .allowsHitTesting(false)
 
-            if let rating = feedPost.post.rating {
-                RatingLabel(value: rating, valueColor: .white)
+            // What they said about it, in the words they said it in — not a
+            // score. See SentimentMark for why the star had to go.
+            if let choice = ComposerViewModel.RatingChoice(rating: feedPost.post.rating) {
+                SentimentMark(choice: choice, tint: .white)
                     .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
                     .padding(Theme.Spacing.sm)
             }
@@ -192,7 +194,10 @@ struct FeedRow<Overlay: View>: View {
         if showsLibraryMenu {
             Menu {
                 ForEach(LibraryQuickAction.allCases) { action in
-                    Button(action.title, systemImage: action.systemImage) {
+                    Button(
+                        action.title(for: feedPost.media.kind),
+                        systemImage: action.systemImage
+                    ) {
                         onLibraryAction?(action)
                     }
                 }

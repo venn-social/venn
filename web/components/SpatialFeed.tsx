@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { StarIcon } from "@/components/Icon";
+import { SentimentMark } from "@/components/SentimentMark";
+import { ratingToChoice } from "@/lib/compose";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FEED_PAGE_SIZE, fetchFeedPage, type FeedPost } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/client";
@@ -273,6 +274,7 @@ export function SpatialFeed({ initialPosts, initialCursor, initialHasMore }: Spa
 }
 
 function PlaneCard({ post, x, y }: { post: FeedPost; x: number; y: number }) {
+  const choice = ratingToChoice(post.rating);
   return (
     <div className="absolute p-2" style={{ left: x, top: y, width: CELL_W, height: CELL_H }}>
       <Link
@@ -299,14 +301,15 @@ function PlaneCard({ post, x, y }: { post: FeedPost; x: number; y: number }) {
         </div>
         <span className="flex items-baseline gap-1.5 text-xs text-(--color-text-secondary)">
           <span className="truncate">{post.author.displayName ?? post.author.username}</span>
-          {post.rating !== null && (
+          {choice && (
             // Same treatment as the column: whose opinion it is and what
             // they thought belong together, and a cover with no verdict
             // beside it is just a picture.
-            <span className="ml-auto flex shrink-0 items-center gap-0.5 font-semibold text-(--color-text-primary)">
-              <StarIcon size={11} className="text-(--color-accent)" />
-              {post.rating.toFixed(1)}
-            </span>
+            <SentimentMark
+              choice={choice}
+              size={12}
+              className="ml-auto text-(--color-text-primary)"
+            />
           )}
         </span>
       </Link>

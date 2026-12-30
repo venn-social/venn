@@ -29,7 +29,7 @@ function item(id: string, title: string, kind: LibraryItem["media"]["kind"] = "b
 
 const copy = {
   emptyCollection: "Nothing in your collection yet.",
-  emptyWatchlist: "Your watchlist is empty.",
+  emptyWatchlist: "Nothing in Up Next yet.",
 };
 
 describe("ProfileShelves", () => {
@@ -50,7 +50,7 @@ describe("ProfileShelves", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Up Next" }));
 
     expect(screen.getByText("Babel")).toBeDefined();
     expect(screen.queryByText("Piranesi")).toBeNull();
@@ -64,9 +64,9 @@ describe("ProfileShelves", () => {
   it("shows the watchlist's own empty copy, not the collection's", () => {
     render(<ProfileShelves collection={[item("1", "Piranesi")]} watchlist={[]} {...copy} />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Up Next" }));
 
-    expect(screen.getByText("Your watchlist is empty.")).toBeDefined();
+    expect(screen.getByText("Nothing in Up Next yet.")).toBeDefined();
     expect(screen.queryByText("Nothing in your collection yet.")).toBeNull();
   });
 
@@ -96,7 +96,7 @@ describe("ProfileShelves", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Movies" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Up Next" }));
     fireEvent.click(screen.getByRole("tab", { name: "Collection" }));
 
     // Switching shelves resets the filter, so everything is back.
@@ -175,7 +175,7 @@ describe("the Starred tab", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Starred",
       "Collection",
-      "Watchlist"
+      "Up Next"
     ]);
   });
 

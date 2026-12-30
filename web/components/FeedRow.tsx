@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { FeedItemMenu } from "@/components/FeedItemMenu";
-import { StarIcon } from "@/components/Icon";
+import { SentimentMark } from "@/components/SentimentMark";
+import { ratingToChoice } from "@/lib/compose";
 import type { FeedPost } from "@/lib/feed";
 import { shortRelativeTime } from "@/lib/relativeTime";
 
@@ -34,6 +35,8 @@ interface FeedRowProps {
  */
 export function FeedRow({ post, actions, overlay, viewerId = null }: FeedRowProps) {
   const authorName = post.author.displayName ?? post.author.username;
+  // What they said about it, in the words they said it in — not a score.
+  const choice = ratingToChoice(post.rating);
   // "2023 · Celine Song" — whichever of year / creator is present.
   const metadata = [post.media.year?.toString(), post.media.primaryCreator]
     .filter((part): part is string => Boolean(part))
@@ -68,25 +71,29 @@ export function FeedRow({ post, actions, overlay, viewerId = null }: FeedRowProp
             renders null still runs its hooks, which made every feed test
             need a router it never used. */}
         {viewerId && viewerId !== post.author.id && (
-          <FeedItemMenu mediaId={post.media.id} mediaTitle={post.media.title} viewerId={viewerId} />
+          <FeedItemMenu
+            mediaId={post.media.id}
+            mediaTitle={post.media.title}
+            mediaKind={post.media.kind}
+            viewerId={viewerId}
+          />
         )}
         {/* A second, shorter scrim at the top. It carries the rating, and
             it is also what lets the ⋯ drop its black pill: both sit on it
             rather than on whatever the artwork happens to be. */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] flex h-16 items-start justify-end rounded-t-md bg-gradient-to-b from-black/70 via-black/25 to-transparent p-2">
-          {post.rating !== null && (
+          {choice && (
             // Two shadows rather than one, and no bigger than before. A tight
             // dark edge so a pale cover cannot wash the figure out, and a
             // wider halo so a busy one cannot swallow it — the same pair that
             // rescued the bare glyphs. Written as a filter because two
             // drop-shadow utilities do not stack.
-            <span
-              className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-white
+            <SentimentMark
+              choice={choice}
+              size={14}
+              className="text-white
                 [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.9))_drop-shadow(0_0_6px_rgb(0_0_0/0.55))]"
-            >
-              <StarIcon size={12} className="text-(--color-accent)" />
-              {post.rating.toFixed(1)}
-            </span>
+            />
           )}
         </div>
         <Link

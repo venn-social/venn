@@ -82,7 +82,7 @@ describe("Composer", () => {
     render(<Composer userId="u1" />);
     await pickTheMovie();
 
-    fireEvent.click(screen.getByRole("button", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
 
     await waitFor(() => expect(createPost).toHaveBeenCalled());
     expect(createPost.mock.calls[0][1]).toMatchObject({
@@ -130,7 +130,7 @@ describe("Composer", () => {
     render(<Composer userId="u1" />);
     await pickTheMovie();
 
-    fireEvent.click(screen.getByRole("button", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
 
     expect(await screen.findByText("Saved")).toBeDefined();
     expect(screen.getByRole("heading", { name: "Saved" })).toBeDefined();
@@ -169,7 +169,7 @@ describe("starring on the way in", () => {
     // hall of things you loved, so the star simply does not apply here.
     await pickSomething();
     fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
-    fireEvent.click(screen.getByRole("button", { name: "Watchlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
     await waitFor(() => expect(createPost).toHaveBeenCalled());
     expect(addToHall).not.toHaveBeenCalled();
   });
