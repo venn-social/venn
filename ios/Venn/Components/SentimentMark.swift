@@ -39,7 +39,12 @@ struct SentimentMark: View {
     }
 
     /// How a single reaction reads.
-    static func label(for choice: ComposerViewModel.RatingChoice) -> String {
+    ///
+    /// `nonisolated` because it is a pure mapping from a choice to a word:
+    /// a `View` is main-actor isolated, and nothing about looking up a
+    /// string needs to be. Keeps it callable from tests and from anything
+    /// off the main actor that needs the same vocabulary.
+    nonisolated static func label(for choice: ComposerViewModel.RatingChoice) -> String {
         switch choice {
         case .love: "Loved"
         case .like: "Liked"
@@ -47,8 +52,9 @@ struct SentimentMark: View {
         }
     }
 
-    /// How the same sentiment reads when it stands for a whole year of them.
-    static func averageLabel(for choice: ComposerViewModel.RatingChoice) -> String {
+    /// How the same sentiment reads when it stands for a whole year of
+    /// them. `nonisolated` for the same reason as ``label(for:)``.
+    nonisolated static func averageLabel(for choice: ComposerViewModel.RatingChoice) -> String {
         switch choice {
         case .love: "Mostly loved"
         case .like: "Mostly liked"
