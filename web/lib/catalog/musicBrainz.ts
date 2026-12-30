@@ -1,4 +1,5 @@
 import { EMPTY_DETAIL, type MediaDetail } from "@/lib/catalog/detail";
+import { catalogFetch } from "@/lib/catalog/http";
 import { candidateId, yearFrom, type MediaCandidate } from "@/lib/catalog/types";
 
 const API_BASE = "https://musicbrainz.org/ws/2";
@@ -51,9 +52,11 @@ export function toAlbumCandidates(json: unknown): MediaCandidate[] {
 
 export async function searchMusicBrainz(query: string): Promise<MediaCandidate[]> {
   const url = `${API_BASE}/release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${PAGE_SIZE}&offset=0`;
-  const response = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
-  if (!response.ok) throw new Error(`MusicBrainz search failed (${response.status})`);
-  return toAlbumCandidates(await response.json());
+  const json = await catalogFetch<unknown>(url, {
+    provider: "MusicBrainz",
+    userAgent: USER_AGENT
+  });
+  return toAlbumCandidates(json);
 }
 
 // ---------------------------------------------------------------------------
@@ -93,7 +96,9 @@ export function toAlbumDetail(json: unknown): MediaDetail {
 
 export async function fetchMusicBrainzDetail(externalId: string): Promise<MediaDetail> {
   const url = `${API_BASE}/release-group/${encodeURIComponent(externalId)}?inc=artists+tags&fmt=json`;
-  const response = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
-  if (!response.ok) throw new Error(`MusicBrainz detail failed (${response.status})`);
-  return toAlbumDetail(await response.json());
+  const json = await catalogFetch<unknown>(url, {
+    provider: "MusicBrainz",
+    userAgent: USER_AGENT
+  });
+  return toAlbumDetail(json);
 }

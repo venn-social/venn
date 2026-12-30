@@ -1,9 +1,6 @@
 import { DEFAULT_LANGUAGE, tmdbLanguage, type LanguageCode } from "@/lib/language";
-import {
-  EMPTY_DETAIL,
-  type MediaDetail,
-  type WatchLink
-} from "@/lib/catalog/detail";
+import { EMPTY_DETAIL, type MediaDetail, type WatchLink } from "@/lib/catalog/detail";
+import { catalogFetch } from "@/lib/catalog/http";
 import { candidateId, yearFrom, type MediaCandidate } from "@/lib/catalog/types";
 
 const API_BASE = "https://api.themoviedb.org/3";
@@ -73,10 +70,8 @@ export async function searchTMDB(
     `&query=${encodeURIComponent(query)}&page=1` +
     `&language=${encodeURIComponent(tmdbLanguage(language))}`;
 
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`TMDB search failed (${response.status})`);
+  const json = await catalogFetch<unknown>(url, { provider: "TMDB" });
 
-  const json: unknown = await response.json();
   return kind === "movie" ? toMovieCandidates(json) : toShowCandidates(json);
 }
 
@@ -185,8 +180,7 @@ export async function fetchTMDBDetail(
   const path = kind === "movie" ? "movie" : "tv";
   const url = `${API_BASE}/${path}/${encodeURIComponent(externalId)}?api_key=${encodeURIComponent(apiKey)}&append_to_response=credits,watch/providers`;
 
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`TMDB detail failed (${response.status})`);
+  const json = await catalogFetch<unknown>(url, { provider: "TMDB" });
 
-  return toMovieDetail(await response.json(), region);
+  return toMovieDetail(json, region);
 }

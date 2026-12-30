@@ -3,6 +3,7 @@ import { searchMusicBrainz } from "@/lib/catalog/musicBrainz";
 import { searchOpenLibrary } from "@/lib/catalog/openLibrary";
 import { toLanguage, type LanguageCode } from "@/lib/language";
 import { searchTMDB } from "@/lib/catalog/tmdb";
+import { CatalogError } from "@/lib/catalog/http";
 import { createClient } from "@/lib/supabase/server";
 
 const KINDS = ["movie", "show", "book", "album"] as const;
@@ -62,8 +63,12 @@ export async function GET(request: NextRequest) {
     const candidates = await searchFor(kind as Kind, query, toLanguage(profile?.language));
     return NextResponse.json({ candidates });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Search failed.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    // The provider's name and status code are for the log, never for the
+    // user: "OpenLibrary Search Failed (500)" tells somebody looking for a
+    // book nothing they can act on, and names our supplier while it does
+    // it. Report what they can do instead, and keep the detail for Sentry.
+    console.error("[catalog/search]", kind, describeCatalogError(error));
+    return NextResponse.json({ error: searchErrorCopy(error) }, { status: 502 });
   }
 }
 
@@ -81,4 +86,26 @@ async function searchFor(kind: Kind, query: string, language: LanguageCode) {
     throw new Error("Movie and show search needs a TMDB API key.");
   }
   return searchTMDB(kind, query, apiKey, language);
+}
+
+/** What the searcher is told. One sentence, and something they can do. */
+function searchErrorCopy(error: unknown): string {
+  if (error instanceof CatalogError) {
+    switch (error.failure) {
+      case "rateLimited":
+        return "Too many searches right now — give it a moment and try again.";
+      case "unauthorized":
+      case "invalid":
+        return "Search is unavailable right now. Try again shortly.";
+      case "unavailable":
+        return "Search is having trouble right now. Try again in a moment.";
+    }
+  }
+  return "Search is having trouble right now. Try again in a moment.";
+}
+
+/** What the log is told: provider, status, everything useful. */
+function describeCatalogError(error: unknown): string {
+  if (error instanceof CatalogError) return `${error.failure}: ${error.detail}`;
+  return error instanceof Error ? error.message : "unknown";
 }

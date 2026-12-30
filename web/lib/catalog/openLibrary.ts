@@ -2,6 +2,7 @@
 // unlike TMDB's and MusicBrainz's date strings.
 import { isLatinScript, preferredAuthorName } from "@/lib/catalog/authorName";
 import { EMPTY_DETAIL, type MediaDetail } from "@/lib/catalog/detail";
+import { catalogFetch } from "@/lib/catalog/http";
 import { candidateId, type MediaCandidate } from "@/lib/catalog/types";
 
 const API_BASE = "https://openlibrary.org";
@@ -10,7 +11,6 @@ const COVERS_BASE = "https://covers.openlibrary.org/b/id";
 interface OLEdition {
   title?: string;
   cover_i?: number;
-  language?: string[];
 }
 
 interface OLDoc {
@@ -94,14 +94,43 @@ export function toBookCandidates(json: unknown): MediaCandidate[] {
     .filter((candidate): candidate is MediaCandidate => candidate !== null);
 }
 
+/**
+ * Exactly the fields `toBookCandidates`, `presentation` and
+ * `withLatinAuthors` read, and nothing else.
+ *
+ * This list used to be `*,editions`, which is what made book search slow
+ * and flaky. `fields=*` asks for every field Open Library holds, `editions`
+ * is its most expensive join, and with no `limit` the default page is a
+ * hundred works: measured at 740 KB and 8.5 seconds, answering 500 about
+ * one request in four. The same query narrowed to these fields with
+ * `limit=20` comes back in 8 KB and under a second.
+ *
+ * `editions` stays — it is load-bearing, not decoration. It carries the
+ * edition that actually matched the query, so "kafka on the shore" shows
+ * "Kafka on the Shore" instead of the work's original-language title
+ * 海辺のカフカ (see `presentation`). It has to be named bare: the nested
+ * form `editions.title` is accepted and then silently drops the whole
+ * block, which would quietly regress that behaviour.
+ */
+const SEARCH_FIELDS = [
+  "key",
+  "title",
+  "author_name",
+  "author_key",
+  "first_publish_year",
+  "cover_i",
+  "first_sentence",
+  "editions"
+].join(",");
+
+/** One screen of results. Matches OpenLibraryService.pageSize on iOS. */
+const PAGE_SIZE = 20;
+
 export async function searchOpenLibrary(query: string): Promise<MediaCandidate[]> {
-  // `fields=*,editions` is what makes the response carry the edition that
-  // matched the query, rather than only the work's original-language title.
   const url =
-    `${API_BASE}/search.json?q=${encodeURIComponent(query)}&page=1` + `&fields=*,editions`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`OpenLibrary search failed (${response.status})`);
-  const json = await response.json();
+    `${API_BASE}/search.json?q=${encodeURIComponent(query)}` +
+    `&limit=${PAGE_SIZE}&page=1&fields=${SEARCH_FIELDS}`;
+  const json = await catalogFetch<unknown>(url, { provider: "OpenLibrary" });
   return withLatinAuthors(toBookCandidates(json), json);
 }
 
@@ -136,9 +165,10 @@ async function withLatinAuthors(
   await Promise.all(
     keysNeeded.slice(0, AUTHOR_LOOKUP_LIMIT).map(async (key) => {
       try {
-        const response = await fetch(`${API_BASE}/authors/${key}.json`);
-        if (!response.ok) return;
-        const record = (await response.json()) as { name?: string; personal_name?: string };
+        const record = await catalogFetch<{ name?: string; personal_name?: string }>(
+          `${API_BASE}/authors/${key}.json`,
+          { provider: "OpenLibrary" }
+        );
         const preferred = preferredAuthorName(record.name, record.personal_name);
         // A failed or still-unreadable lookup leaves the original name
         // rather than failing the search.
@@ -197,10 +227,10 @@ export function toBookDetail(work: unknown, authorNames: string[]): MediaDetail 
  * failed one is skipped rather than failing the page.
  */
 export async function fetchOpenLibraryDetail(externalId: string): Promise<MediaDetail> {
-  const response = await fetch(`${API_BASE}/works/${encodeURIComponent(externalId)}.json`);
-  if (!response.ok) throw new Error(`OpenLibrary detail failed (${response.status})`);
-
-  const work = (await response.json()) as OLWork;
+  const work = await catalogFetch<OLWork>(
+    `${API_BASE}/works/${encodeURIComponent(externalId)}.json`,
+    { provider: "OpenLibrary" }
+  );
   const keys = (work.authors ?? [])
     .map((entry) => entry.author?.key)
     .filter((key): key is string => Boolean(key))
@@ -209,12 +239,10 @@ export async function fetchOpenLibraryDetail(externalId: string): Promise<MediaD
   const names = await Promise.all(
     keys.map(async (key) => {
       try {
-        const authorResponse = await fetch(`${API_BASE}${key}.json`);
-        if (!authorResponse.ok) return null;
-        const author = (await authorResponse.json()) as {
-          name?: string;
-          personal_name?: string;
-        };
+        const author = await catalogFetch<{ name?: string; personal_name?: string }>(
+          `${API_BASE}${key}.json`,
+          { provider: "OpenLibrary" }
+        );
         return preferredAuthorName(author.name, author.personal_name);
       } catch {
         return null;
@@ -222,5 +250,8 @@ export async function fetchOpenLibraryDetail(externalId: string): Promise<MediaD
     })
   );
 
-  return toBookDetail(work, names.filter((name): name is string => Boolean(name)));
+  return toBookDetail(
+    work,
+    names.filter((name): name is string => Boolean(name))
+  );
 }

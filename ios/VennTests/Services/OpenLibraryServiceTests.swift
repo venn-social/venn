@@ -155,4 +155,39 @@ struct OpenLibraryServiceTests {
         """)
         #expect(OpenLibraryService.candidate(from: parsed).externalID == "OL99W")
     }
+
+    // MARK: - Search request shape
+
+    @Test
+    func neverAsksOpenLibraryForEveryField() {
+        // `fields=*` plus `editions` with no limit measured 740 KB and 8.5s
+        // a query and answered 500 about one request in four. This is the
+        // regression guard for that.
+        #expect(!OpenLibraryService.searchFields.contains("*"))
+    }
+
+    @Test
+    func asksForEditionsBareRatherThanAsANestedField() {
+        // `editions.title` is accepted by Open Library and then silently
+        // drops the whole editions block, which would regress
+        // `showsTheEditionThatMatchedRatherThanTheWorksOriginalTitle`.
+        let names = OpenLibraryService.searchFields.split(separator: ",").map(String.init)
+        #expect(names.contains("editions"))
+        #expect(!names.contains { $0.hasPrefix("editions.") })
+    }
+
+    @Test
+    func asksForExactlyTheFieldsTheDecoderReads() {
+        let names = Set(OpenLibraryService.searchFields.split(separator: ",").map(String.init))
+        #expect(names == [
+            "key",
+            "title",
+            "author_name",
+            "author_key",
+            "first_publish_year",
+            "cover_i",
+            "first_sentence",
+            "editions",
+        ])
+    }
 }

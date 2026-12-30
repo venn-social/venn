@@ -21,9 +21,13 @@ protocol FeedServicing: Sendable {
 
     /// Log a feed item straight into your own collection.
     ///
-    /// A plain upsert: `posts` is unique on (author_id, media_id), and
-    /// promoting something you had saved into something you have consumed
-    /// is exactly what this should do.
+    /// Insert if you have nothing for this item, and otherwise promote only
+    /// a watchlist row. The plain upsert this replaces set `action` on
+    /// whatever was already there, so tapping the tick on a film you had
+    /// rated demoted it to a bare log and left its rating stranded on a row
+    /// that no longer claimed to have one. Something already consumed is
+    /// left alone — the only sane reading of logging what is already
+    /// logged.
     func logFromFeed(authorID: UUID, mediaID: UUID) async throws
 
     /// Put a feed item on your own watchlist without disturbing an entry
@@ -42,15 +46,19 @@ struct FeedService: FeedServicing {
     let client: SupabaseClient
 
     func logFromFeed(authorID: UUID, mediaID: UUID) async throws {
-        try await writePost(authorID: authorID, mediaID: mediaID, action: .logged, ignoringExisting: false)
+        try await writePost(authorID: authorID, mediaID: mediaID, action: .logged, ignoringExisting: true)
+        try await promoteWatchlistRow(authorID: authorID, mediaID: mediaID)
     }
 
     func saveToWatchlist(authorID: UUID, mediaID: UUID) async throws {
         try await writePost(authorID: authorID, mediaID: mediaID, action: .saved, ignoringExisting: true)
     }
 
-    /// One row per (author, media), so both entry points upsert. Only the
-    /// watchlist path ignores an existing row; see the protocol for why.
+    /// One row per (author, media), so both entry points upsert, and both
+    /// insert-if-absent. Neither may overwrite a row you already have — the
+    /// collection path promotes a watchlist row afterwards instead, which
+    /// is the only change either entry point is allowed to make to an
+    /// existing row. See the protocol for why.
     private func writePost(
         authorID: UUID,
         mediaID: UUID,
@@ -65,6 +73,26 @@ struct FeedService: FeedServicing {
                     onConflict: "author_id,media_id",
                     ignoreDuplicates: ignoringExisting
                 )
+                .execute()
+        } catch {
+            throw AppError.from(error)
+        }
+    }
+
+    /// Move an existing watchlist row into the collection, leaving every
+    /// other row untouched.
+    ///
+    /// The `action` filter is the whole point: it is what stops this from
+    /// overwriting something already rated. Safe to repeat, and safe to
+    /// interleave with the insert above.
+    private func promoteWatchlistRow(authorID: UUID, mediaID: UUID) async throws {
+        do {
+            try await client
+                .from("posts")
+                .update(["action": PostAction.logged.rawValue])
+                .eq("author_id", value: authorID)
+                .eq("media_id", value: mediaID)
+                .eq("action", value: PostAction.saved.rawValue)
                 .execute()
         } catch {
             throw AppError.from(error)
