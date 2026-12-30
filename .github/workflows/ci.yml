@@ -20,10 +20,22 @@ on:
   push:
     branches: [main]
 
-# Cancel in-flight runs when the same PR gets a new commit.
+# Cancel in-flight runs when the same PR gets a new commit — but never on
+# main, and never a run that is already most of the way through.
+#
+# GitHub reports a cancelled required check as a FAILURE on the pull request,
+# indistinguishable from a real one until you open the run and find no log.
+# That has now cost three separate investigations: #238 in November, main on
+# the 17th, and #243/#247/#248/#250 in December — twelve cancelled jobs across
+# four pull requests, every one of them green on a re-run, none of them
+# touching a line of the code that was reported broken.
+#
+# Cancelling still saves real minutes on a branch someone is pushing to
+# repeatedly, so it stays for pull requests. It is switched off for main,
+# where every commit deserves a verdict and nothing is waiting on the minutes.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   XCODEGEN_VERSION: 2.45.4
