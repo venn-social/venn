@@ -13,6 +13,7 @@ function item(id: string, title: string, kind: LibraryItem["media"]["kind"] = "b
     id,
     action: "logged",
     rating: null,
+  caption: null,
     createdAt: new Date("2026-08-01T10:00:00Z"),
     media: {
       id: `m-${id}`,

@@ -19,6 +19,9 @@ struct ProfileView: View {
     @State private var libraryDestination: LibraryDestination?
     @State private var followListDestination: FollowListDestination?
     @State private var showFollowRequests = false
+    /// Why the last edit did not land. The sheet stays open behind it, so
+    /// nothing typed is lost to a failed write.
+    @State private var editError: String?
 
     var body: some View {
         NavigationStack {
@@ -44,8 +47,25 @@ struct ProfileView: View {
                     MediaDetailView(media: media)
                 }
                 .sheet(item: $editingItem) { item in
-                    RatingEditSheet(item: item) { action, rating in
-                        Task { await updateRating(item, action: action, rating: rating) }
+                    LogEditSheet(item: item) { action, rating, caption in
+                        Task { await saveEdit(item, action: action, rating: rating, caption: caption) }
+                    }
+                    // Over the sheet, not behind it: the sheet stays open so
+                    // nothing typed is lost to a failed write.
+                    .alert(
+                        "Couldn't save",
+                        isPresented: .init(
+                            get: { editError != nil },
+                            set: {
+                                if !$0 {
+                                    editError = nil
+                                }
+                            }
+                        )
+                    ) {
+                        Button("OK", role: .cancel) { editError = nil }
+                    } message: {
+                        Text(editError ?? "")
                     }
                 }
                 .navigationDestination(isPresented: $showFollowRequests) {
@@ -224,9 +244,30 @@ struct ProfileView: View {
         await viewModel?.load()
     }
 
-    private func updateRating(_ item: LibraryItem, action: PostAction, rating: Double?) async {
+    /// Persist an edit, then close.
+    ///
+    /// Two statements, not one: the caption must not travel with action or
+    /// rating, or `posts_touch_on_state_change` would fire on a note edit
+    /// and move the logged date. Sequential rather than two detached tasks
+    /// so a failure in either is reportable, and the sheet stays open when
+    /// one happens rather than swallowing it and looking like it worked.
+    private func saveEdit(
+        _ item: LibraryItem,
+        action: PostAction,
+        rating: Double?,
+        caption: String
+    ) async {
         let service = ProfileService(client: clientProvider.client)
-        try? await service.updateRating(postID: item.id, action: action, rating: rating)
+        do {
+            try await service.updateRating(postID: item.id, action: action, rating: rating)
+            try await service.updateCaption(postID: item.id, caption: caption)
+        } catch let error as AppError {
+            editError = LoadErrorReason(error).sentence
+            return
+        } catch {
+            editError = LoadErrorReason.unknown.sentence
+            return
+        }
         editingItem = nil
         await viewModel?.load()
     }

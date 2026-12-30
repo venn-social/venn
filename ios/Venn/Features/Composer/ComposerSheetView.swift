@@ -407,6 +407,10 @@ private final class PreviewComposerService: ComposerServicing, @unchecked Sendab
         UUID()
     }
 
+    func save(candidate _: MediaCandidate, authorID _: UUID) async throws -> UUID {
+        UUID()
+    }
+
     func log(
         candidate _: MediaCandidate,
         authorID _: UUID,

@@ -19,6 +19,7 @@ import {
 import type { MediaKind } from "@/lib/media";
 import { sanitizeCaption } from "@/lib/sanitize";
 import { addToHall } from "@/lib/hallOfFame";
+import { saveCandidate, saveToWatchlist } from "@/lib/library";
 import { wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
@@ -71,11 +72,43 @@ export function Composer({
   const [starred, setStarred] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  /**
+   * Results saved straight from the list, so each control can say so
+   * without re-reading the shelf. Keyed by candidate id, which already
+   * carries source and kind.
+   */
+  const [savedCandidateIds, setSavedCandidateIds] = useState<ReadonlySet<string>>(new Set());
+  const [savingCandidateId, setSavingCandidateId] = useState<string | null>(null);
   // Set once something is logged — the media row now exists, so it can go
   // straight into a list without another catalog round trip.
   const [logged, setLogged] = useState<{ mediaId: string; action: "log" | "watchlist" } | null>(
     null
   );
+
+  /**
+   * Save a result where it sits. No rating, no caption, no composer — you
+   * are saying you have not got to this yet, which is not a thing that
+   * needs a form.
+   */
+  async function save(candidate: MediaCandidate) {
+    setSavingCandidateId(candidate.id);
+    setError("");
+    try {
+      await saveCandidate(createClient(), { authorId: userId, candidate });
+      setSavedCandidateIds((was) => new Set(was).add(candidate.id));
+      // The shelf this landed on is on another screen, so the row has to
+      // be what says it worked.
+      router.refresh();
+    } catch (caught) {
+      setError(
+        isRateLimited(caught)
+          ? "You're doing that a lot — give it a moment."
+          : "Could not save that. Try again."
+      );
+    } finally {
+      setSavingCandidateId(null);
+    }
+  }
 
   const trimmedQuery = query.trim();
   // Derived, not stored: an empty query means "show nothing" regardless of
@@ -140,13 +173,22 @@ export function Composer({
     try {
       const supabase = createClient();
       const mediaId = await upsertMedia(supabase, picked);
-      await createPost(supabase, {
-        authorId: userId,
-        mediaId,
-        action: postAction,
-        rating: numericRating,
-        caption: captionValue
-      });
+      if (action === "watchlist") {
+        // Insert-if-absent, not a plain upsert. `createPost` overwrites on
+        // conflict, so saying "I want to get to this" about something you
+        // had already rated demoted the row to `saved` and threw away the
+        // rating and the note with it — the same accident `saveToWatchlist`
+        // has guarded against from the feed since it was written.
+        await saveToWatchlist(supabase, { authorId: userId, mediaId });
+      } else {
+        await createPost(supabase, {
+          authorId: userId,
+          mediaId,
+          action: postAction,
+          rating: numericRating,
+          caption: captionValue
+        });
+      }
       // Stay put and offer the list step rather than bouncing to the
       // feed: logging and listing are the same thought, and sending the
       // user away makes them navigate back to finish it.
@@ -319,7 +361,13 @@ export function Composer({
         <p className="text-(--color-text-secondary)">Nothing found for that.</p>
       )}
 
-      <CandidateList candidates={visibleCandidates} onPick={setPicked} />
+      <CandidateList
+        candidates={visibleCandidates}
+        onPick={setPicked}
+        onSave={(candidate) => void save(candidate)}
+        savedIds={savedCandidateIds}
+        savingId={savingCandidateId}
+      />
     </div>
   );
 }

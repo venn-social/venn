@@ -89,6 +89,9 @@ final class ComposerViewModel {
     /// confirmation step can offer to add it to a list without looking it
     /// up again. Nil until something has been logged.
     private(set) var loggedMediaID: UUID?
+    /// Results already saved from the list, so each row's control can say
+    /// so without re-reading the shelf.
+    private(set) var savedCandidateIDs: Set<String> = []
 
     var canSubmit: Bool {
         guard selectedCandidate != nil else { return false }
@@ -193,19 +196,29 @@ final class ComposerViewModel {
         }
     }
 
-    /// Log the candidate as `.saved` (watchlist) without a rating or caption.
+    /// Put the selected candidate on the saved shelf, with no rating and no
+    /// caption.
+    ///
+    /// Goes through `save`, not `log`: the plain upsert behind `log`
+    /// overwrote on conflict, so saying "I want to get to this" about
+    /// something already rated demoted the row and threw the rating and the
+    /// note away.
     func addToWatchlist(authorID: UUID) async {
         guard let candidate = selectedCandidate else { return }
+        await save(candidate: candidate, authorID: authorID)
+    }
+
+    /// Save a search result where it sits, without picking it first.
+    ///
+    /// Saying you have not got to something yet is not a thing that needs a
+    /// form, and the saved action used to be reachable only from the bottom
+    /// of the composer — in the row where a confirm/cancel pair normally
+    /// sits. Mirrors web's `saveCandidate`.
+    func save(candidate: MediaCandidate, authorID: UUID) async {
         submitState = .submitting
         do {
-            let post = try await service.log(
-                candidate: candidate,
-                authorID: authorID,
-                action: .saved,
-                rating: nil,
-                caption: nil
-            )
-            loggedMediaID = post.mediaID
+            loggedMediaID = try await service.save(candidate: candidate, authorID: authorID)
+            savedCandidateIDs.insert(candidate.id)
             submitState = .submitted
         } catch let error as AppError {
             submitState = .error(LoadErrorReason(error))

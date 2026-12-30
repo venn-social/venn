@@ -7,12 +7,15 @@ import { MediaCover } from "@/components/MediaCover";
 import { MediaKindFilter, type KindFilter } from "@/components/MediaKindFilter";
 import { MediaOverflowMenu } from "@/components/MediaOverflowMenu";
 import { RatingChips } from "@/components/RatingChips";
-import { ratingToPost, type RatingChoice } from "@/lib/compose";
+import { ratingToChoice, ratingToPost, type RatingChoice } from "@/lib/compose";
+import { loggedOnLabel } from "@/lib/relativeTime";
 import { reorderHall } from "@/lib/hallOfFame";
 import {
+  CaptionTooLongError,
   movedLibraryOrder,
   removeFromLibrary,
   reorderLibrary,
+  updatePostCaption,
   updatePostRating,
   type LibraryItem
 } from "@/lib/library";
@@ -86,6 +89,8 @@ export function ProfileShelves({
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The item whose rating is being edited, if any. */
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [captionDraft, setCaptionDraft] = useState("");
+  const [captionError, setCaptionError] = useState("");
   /**
    * The cover picked up for reordering, if any. Chosen from its own ⋯
    * menu rather than by dragging: a drag is invisible until you try it,
@@ -152,6 +157,36 @@ export function ProfileShelves({
     }
   }
 
+  /**
+   * Save the note. Separate from the rating on purpose: the rating writes
+   * the moment a chip is tapped, but a note is being typed, so it saves
+   * when you say so.
+   */
+  async function handleSaveCaption(item: LibraryItem) {
+    setBusyId(item.id);
+    setCaptionError("");
+    try {
+      await updatePostCaption(createClient(), item.id, captionDraft);
+      setEditingId(null);
+      router.refresh();
+    } catch (caught) {
+      setCaptionError(
+        caught instanceof CaptionTooLongError
+          ? "Notes max out at 500 characters."
+          : "Could not save that note."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Open the editor on what is actually stored, note included. */
+  function startEditing(item: LibraryItem) {
+    setCaptionDraft(item.caption ?? "");
+    setCaptionError("");
+    setEditingId(item.id);
+  }
+
   async function handleRate(item: LibraryItem, choice: RatingChoice | null) {
     setBusyId(item.id);
     setEditingId(null);
@@ -163,13 +198,6 @@ export function ProfileShelves({
     }
   }
 
-  /** The chip that matches a stored rating, so Edit opens on the current value. */
-  function choiceFor(item: LibraryItem): RatingChoice | null {
-    if (item.rating === null) return null;
-    if (item.rating >= 5) return "love";
-    if (item.rating >= 3) return "like";
-    return "dislike";
-  }
 
   return (
     <section className="flex flex-col gap-3">
@@ -250,7 +278,7 @@ export function ProfileShelves({
                   label={`Options for ${item.media.title}`}
                   busy={busyId === item.id}
                   actions={[
-                    { label: "Edit", onSelect: () => setEditingId(item.id) },
+                    { label: "Edit", onSelect: () => startEditing(item) },
                     ...(reorderable && ordered.length > 1
                       ? [{ label: "Reorder", onSelect: () => setMovingId(item.id) }]
                       : []),
@@ -263,11 +291,45 @@ export function ProfileShelves({
                 />
               )}
               {editingId === item.id && (
-                <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-md border border-(--color-separator) bg-(--color-background) p-2 shadow-lg">
+                <div className="absolute inset-x-0 top-full z-20 mt-1 flex w-[220px] flex-col gap-2 rounded-md border border-(--color-separator) bg-(--color-background) p-2 shadow-lg">
                   <RatingChips
-                    value={choiceFor(item)}
+                    value={ratingToChoice(item.rating)}
                     onChange={(choice) => void handleRate(item, choice)}
                   />
+                  {/* When you logged it. Deliberately here rather than on
+                      the tile: the grid is a wall of artwork and a date
+                      under every cover would be the first thing to wreck
+                      it, but this is the one place you are already looking
+                      at a single item. */}
+                  <p className="text-xs text-(--color-text-secondary)">
+                    Logged {loggedOnLabel(item.createdAt)}
+                  </p>
+                  <textarea
+                    value={captionDraft}
+                    onChange={(event) => setCaptionDraft(event.target.value)}
+                    placeholder="Add a note"
+                    rows={2}
+                    aria-label={`Note on ${item.media.title}`}
+                    className="resize-none border-b border-(--color-separator) bg-transparent py-1 text-sm text-(--color-text-primary) outline-none placeholder:text-(--color-text-secondary) focus:border-(--color-text-secondary)"
+                  />
+                  {captionError && <p className="text-xs text-red-500">{captionError}</p>}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleSaveCaption(item)}
+                      className="text-sm font-semibold text-(--color-text-primary) disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="text-sm text-(--color-text-secondary) hover:text-(--color-text-primary)"
+                    >
+                      Done
+                    </button>
+                  </div>
                 </div>
               )}
             </li>

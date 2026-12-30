@@ -6,6 +6,7 @@ function row(overrides: Partial<LibraryItemRow> = {}): LibraryItemRow {
     id: "44444444-4444-4444-4444-444444444444",
     action: "logged",
     rating: null,
+    caption: null,
     created_at: "2026-08-01T10:00:00Z",
     media: {
       id: "33333333-3333-3333-3333-333333333333",

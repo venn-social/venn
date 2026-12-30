@@ -262,6 +262,7 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     private(set) var logCallCount = 0
     private(set) var searchCallCount = 0
     private(set) var upsertCallCount = 0
+    private(set) var savedCandidates: [MediaCandidate] = []
     private(set) var lastCandidate: MediaCandidate?
     private(set) var lastAction: PostAction?
     private(set) var lastRating: Double??
@@ -274,6 +275,11 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
 
     func upsertMedia(candidate _: MediaCandidate) async throws -> UUID {
         upsertCallCount += 1
+        return try upsertResult.get()
+    }
+
+    func save(candidate: MediaCandidate, authorID _: UUID) async throws -> UUID {
+        savedCandidates.append(candidate)
         return try upsertResult.get()
     }
 

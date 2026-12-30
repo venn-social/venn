@@ -171,6 +171,7 @@ final class FakeLibraryService: ProfileServicing, @unchecked Sendable {
 
     private(set) var removedPostIDs: [UUID] = []
     private(set) var reordered: [[UUID]] = []
+    private(set) var captionWrites: [(postID: UUID, caption: String)] = []
 
     func profile(for _: UUID) async throws -> UserProfile {
         try result.get()
@@ -198,6 +199,10 @@ final class FakeLibraryService: ProfileServicing, @unchecked Sendable {
 
     func updateRating(postID _: UUID, action _: PostAction, rating _: Double?) async throws {}
 
+    func updateCaption(postID: UUID, caption: String) async throws {
+        captionWrites.append((postID, caption))
+    }
+
     func reorderLibrary(postIDs: [UUID]) async throws {
         reordered.append(postIDs)
     }
@@ -212,4 +217,39 @@ final class FakeLibraryService: ProfileServicing, @unchecked Sendable {
     }
 
     private struct NotConfigured: Error {}
+}
+
+/// Editing the note on something already logged.
+///
+/// Mirrors `web/lib/__tests__/editLog.test.ts`.
+@MainActor
+struct LogCaptionEditTests {
+    @Test
+    func theNoteIsWrittenAgainstThePost() async throws {
+        let service = FakeLibraryService()
+        let postID = UUID()
+
+        try await service.updateCaption(postID: postID, caption: "Devastating.")
+
+        #expect(service.captionWrites.count == 1)
+        #expect(service.captionWrites[0].postID == postID)
+        #expect(service.captionWrites[0].caption == "Devastating.")
+    }
+
+    @Test
+    func anEmptyNoteIsAnEditNotAnError() async throws {
+        // posts_caption_length allows null, and removing a note you no
+        // longer want is an edit.
+        let service = FakeLibraryService()
+        try await service.updateCaption(postID: UUID(), caption: "   ")
+        #expect(service.captionWrites.count == 1)
+    }
+
+    @Test
+    func sanitiseRejectsANotePastFiveHundred() {
+        // The production service refuses before the round trip; the
+        // constraint would reject it anyway.
+        #expect(Sanitize.caption(String(repeating: "x", count: 501)) == .invalid(.tooLong))
+        #expect(Sanitize.caption(String(repeating: "x", count: 500)) != .invalid(.tooLong))
+    }
 }

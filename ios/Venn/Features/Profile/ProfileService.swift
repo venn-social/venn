@@ -54,6 +54,18 @@ protocol ProfileServicing: Sendable {
     /// rating; the caption and media stay as they were.
     func updateRating(postID: UUID, action: PostAction, rating: Double?) async throws
 
+    /// Change the note on a post you already have.
+    ///
+    /// Captions were write-once: the composer set one and nothing could
+    /// touch it afterwards. Only the caption — keeping it apart from the
+    /// rating is what stops fixing a typo from moving `created_at`, since
+    /// `posts_touch_on_state_change` fires on action and rating only.
+    ///
+    /// An empty note clears it rather than failing: `posts_caption_length`
+    /// allows null, and removing a note you no longer want is an edit.
+    /// Mirrors web's `updatePostCaption`.
+    func updateCaption(postID: UUID, caption: String) async throws
+
     /// Rewrite a shelf's order. Sends every id rather than the moved pair,
     /// so one statement settles it and a drifted shelf comes back
     /// consistent. Mirrors web's `reorderLibrary`.
@@ -191,6 +203,27 @@ struct ProfileService: ProfileServicing {
             try await client
                 .from("posts")
                 .update(RatingUpdatePayload(action: action, rating: rating))
+                .eq("id", value: postID)
+                .execute()
+        } catch {
+            throw AppError.from(error)
+        }
+    }
+
+    func updateCaption(postID: UUID, caption: String) async throws {
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value: String?
+        if !trimmed.isEmpty {
+            guard case let .valid(sanitised) = Sanitize.caption(caption) else {
+                throw AppError.validation("Notes max out at 500 characters.")
+            }
+            value = sanitised
+        }
+
+        do {
+            try await client
+                .from("posts")
+                .update(CaptionUpdatePayload(caption: value))
                 .eq("id", value: postID)
                 .execute()
         } catch {
@@ -345,7 +378,43 @@ private struct PrivacyUpdate: Encodable {
 /// Wire payload for a rating edit. `position` and `caption` are deliberately
 /// absent so an edit never disturbs where the item sits or what was written
 /// about it.
-private struct RatingUpdatePayload: Encodable {
+/// Both payloads encode their optional explicitly, and that is the whole
+/// point of writing `encode(to:)` out by hand.
+///
+/// Swift's synthesised `Encodable` uses `encodeIfPresent` for an Optional,
+/// so a nil is *omitted from the JSON entirely* rather than sent as null.
+/// Against a PostgREST PATCH an absent key means "leave this column alone",
+/// so clearing a value silently did nothing: the request went out, returned
+/// 200, and the old value stayed. Encoding on an Optional writes null,
+/// which is what "clear this" has to mean on the wire.
+struct RatingUpdatePayload: Encodable {
     let action: PostAction
     let rating: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case action, rating
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(action, forKey: .action)
+        // Not encodeIfPresent: clearing a rating has to reach the column,
+        // or "tap the current choice to clear it" leaves the old number
+        // stranded on a row that no longer claims to have one.
+        try container.encode(rating, forKey: .rating)
+    }
+}
+
+/// Only the caption, so the rating and the logged date are left alone.
+struct CaptionUpdatePayload: Encodable {
+    let caption: String?
+
+    enum CodingKeys: String, CodingKey {
+        case caption
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(caption, forKey: .caption)
+    }
 }
