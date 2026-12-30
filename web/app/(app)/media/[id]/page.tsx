@@ -81,7 +81,12 @@ export default async function MediaPage({ params }: MediaPageProps) {
         {/* Top right, and three of them: what you have already done with a
             title is the first thing you want to know when you open it, and
             a single "Log this" button answered none of it. */}
-        <MediaActions userId={user.id} mediaId={media.id} initialStanding={standing} />
+        <MediaActions
+          userId={user.id}
+          mediaId={media.id}
+          mediaKind={media.kind}
+          initialStanding={standing}
+        />
       </div>
 
       {detail.unavailable && <DetailUnavailable />}

@@ -23,10 +23,13 @@ enum LibraryQuickAction: String, CaseIterable, Identifiable {
         rawValue
     }
 
-    var title: String {
+    /// The label, which needs the kind: you read a book and watch a film,
+    /// and "Add to Watchlist" on a novel reads as a app built for films.
+    /// See ``SavedShelf``.
+    func title(for kind: MediaKind) -> String {
         switch self {
         case .log: "Log"
-        case .watchlist: "Add to Watchlist"
+        case .watchlist: SavedShelf.wantLabel(for: kind)
         }
     }
 
@@ -42,7 +45,7 @@ enum LibraryQuickAction: String, CaseIterable, Identifiable {
     var confirmation: String {
         switch self {
         case .log: "Added to your collection"
-        case .watchlist: "Added to your watchlist"
+        case .watchlist: SavedShelf.confirmation
         }
     }
 }

@@ -19,6 +19,7 @@ import {
 import type { MediaKind } from "@/lib/media";
 import { sanitizeCaption } from "@/lib/sanitize";
 import { addToHall } from "@/lib/hallOfFame";
+import { wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
 /** The tab that owns a kind, for callers that arrive with one already. */
@@ -237,29 +238,31 @@ export function Composer({
 
         <h1 className="text-xl font-semibold text-(--color-text-primary)">{picked.title}</h1>
 
-        <div className="flex items-center gap-3">
-          <RatingChips value={rating} onChange={setRating} />
+        <RatingChips value={rating} onChange={setRating} />
 
-          {/* Starring is a statement about you, not about the thing, so it
-              sits apart from the sentiments rather than among them. It
-              applies to Log only: the database refuses to keep something
-              you have not got to yet in a hall of things you loved, so
-              Watchlist ignores it. */}
-          <button
-            type="button"
-            aria-pressed={starred}
-            aria-label={starred ? "On your profile" : "Add to your profile"}
-            title={starred ? "On your profile" : "Add to your profile"}
-            onClick={() => setStarred((was) => !was)}
-            className={
-              starred
-                ? "ml-auto flex h-11 w-11 items-center justify-center rounded-pill bg-(--color-accent) text-(--color-on-accent)"
-                : "ml-auto flex h-11 w-11 items-center justify-center rounded-pill border border-(--color-separator) text-(--color-text-secondary) hover:text-(--color-text-primary)"
-            }
-          >
-            <StarIcon size={18} filled={starred} />
-          </button>
-        </div>
+        {/* Starring is a statement about you, not about the thing.
+            It used to sit in the rating row, separated only by `ml-auto` —
+            same row, same pill, same size as the three sentiment chips, so
+            it read as a fourth way to rate and people asked what the star
+            meant. It is its own row now, and it says what it does in words
+            rather than leaving a glyph to carry the whole meaning.
+
+            Log only: the database refuses to keep something you have not
+            got to yet in a hall of things you loved, so the saved shelf
+            ignores it. */}
+        <button
+          type="button"
+          aria-pressed={starred}
+          onClick={() => setStarred((was) => !was)}
+          className={
+            starred
+              ? "flex items-center gap-2 self-start rounded-pill bg-(--color-accent) py-2 pl-3 pr-4 text-sm font-semibold text-(--color-on-accent)"
+              : "flex items-center gap-2 self-start rounded-pill border border-(--color-separator) py-2 pl-3 pr-4 text-sm font-semibold text-(--color-text-secondary) hover:text-(--color-text-primary)"
+          }
+        >
+          <StarIcon size={16} filled={starred} />
+          {starred ? "On your profile" : "Add to your profile"}
+        </button>
 
         <textarea
           value={caption}
@@ -286,7 +289,7 @@ export function Composer({
             onClick={() => void submit("watchlist")}
             className="px-2 py-2 font-semibold text-(--color-text-secondary) hover:text-(--color-text-primary) disabled:opacity-50"
           >
-            Watchlist
+            {wantLabel(picked.kind)}
           </button>
         </div>
       </div>

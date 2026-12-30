@@ -22,6 +22,24 @@ export function ratingToPost(choice: RatingChoice | null): {
   }
 }
 
+/**
+ * The choice a stored rating corresponds to.
+ *
+ * The inverse of `ratingToPost`, and the reason venn's own ratings can be
+ * shown in the same words they were given in. Mirrors
+ * `ComposerViewModel.RatingChoice.init?(rating:)` on iOS, thresholds
+ * included, so an editor opens on what the user actually said.
+ *
+ * Ranges rather than equality: the column is a 0-5 numeric and imports
+ * land values between the three the composer writes.
+ */
+export function ratingToChoice(rating: number | null): RatingChoice | null {
+  if (rating === null) return null;
+  if (rating >= 5) return "love";
+  if (rating >= 3) return "like";
+  return "dislike";
+}
+
 /** True for the P0429 raised by the posts_rate_limit trigger. */
 export function isRateLimited(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === "P0429";

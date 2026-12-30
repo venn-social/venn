@@ -5,11 +5,15 @@ import { useState } from "react";
 import { BookmarkIcon, CheckIcon } from "@/components/Icon";
 import { MediaOverflowMenu } from "@/components/MediaOverflowMenu";
 import { logFromFeed, saveToWatchlist } from "@/lib/library";
+import type { MediaKind } from "@/lib/media";
+import { SAVED_CONFIRMATION, wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
 interface FeedItemMenuProps {
   mediaId: string;
   mediaTitle: string;
+  /** Picks the verb: you read a book and watch a film. */
+  mediaKind: MediaKind;
   /**
    * The signed-in user. FeedRow only mounts this when there is one and it
    * is not the post's own author, so it is non-null here.
@@ -22,7 +26,7 @@ interface FeedItemMenuProps {
  * searching for it again in the composer — the item is right there, and
  * making people re-find it was the friction worth removing.
  */
-export function FeedItemMenu({ mediaId, mediaTitle, viewerId }: FeedItemMenuProps) {
+export function FeedItemMenu({ mediaId, mediaTitle, mediaKind, viewerId }: FeedItemMenuProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
@@ -63,12 +67,12 @@ export function FeedItemMenu({ mediaId, mediaTitle, viewerId }: FeedItemMenuProp
               )
           },
           {
-            label: "Add to Watchlist",
+            label: wantLabel(mediaKind),
             icon: <BookmarkIcon size={17} />,
             onSelect: () =>
               void run(
                 () => saveToWatchlist(createClient(), { authorId: viewerId, mediaId }),
-                "Added to your watchlist"
+                SAVED_CONFIRMATION
               )
           }
         ]}

@@ -17,6 +17,7 @@ import {
   type LibraryItem
 } from "@/lib/library";
 import type { MediaKind } from "@/lib/media";
+import { SAVED_SHELF } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
 type Shelf = "hall" | "collection" | "watchlist";
@@ -44,7 +45,7 @@ interface ProfileShelvesProps {
 
 const COLLECTION_TABS: { shelf: Shelf; label: string }[] = [
   { shelf: "collection", label: "Collection" },
-  { shelf: "watchlist", label: "Watchlist" }
+  { shelf: "watchlist", label: SAVED_SHELF }
 ];
 
 /**

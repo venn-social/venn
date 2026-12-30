@@ -28,8 +28,17 @@ struct YearInReviewKindCard: View {
                     .font(Theme.Font.title2)
                     .foregroundStyle(Theme.Color.textPrimary)
                     .monospacedDigit()
-                if let avgRating = stats.avgRating {
-                    RatingLabel(value: avgRating)
+                // The average of a three-point scale is not a number anybody
+                // can read: "★ 3.7" across a year of Love, Like and Dislike
+                // says less than "mostly liked" does, and implies a
+                // precision the scale never had.
+                if let typical = ComposerViewModel.RatingChoice(rating: stats.avgRating) {
+                    HStack(spacing: Theme.Spacing.xxs) {
+                        SentimentMark(choice: typical, size: 13, isAverage: true)
+                        Text(SentimentMark.averageLabel(for: typical))
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                    }
                 }
             }
         }

@@ -73,7 +73,7 @@ export default async function ProfilePage() {
         collection={collectionResult}
         watchlist={watchlistResult}
         emptyCollection="Nothing in your collection yet."
-        emptyWatchlist="Your watchlist is empty."
+        emptyWatchlist="Nothing in Up Next yet."
         canEdit
       />
     </main>
