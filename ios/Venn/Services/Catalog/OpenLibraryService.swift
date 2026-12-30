@@ -19,6 +19,32 @@ struct OpenLibraryService: OpenLibraryServicing {
     /// extra requests; Open Library rate-limits hard and answers with an
     /// empty 200 when it does.
     private static let authorLookupLimit = 5
+    /// Exactly the fields the decoder reads, and nothing else.
+    ///
+    /// This was `*,editions`, which is what made book search slow and
+    /// flaky. `fields=*` asks for every field Open Library holds and
+    /// `editions` is its most expensive join: measured at 740 KB and 8.5
+    /// seconds a query, answering 500 about one request in four. Narrowed
+    /// to these fields the same query comes back in 8 KB and under a
+    /// second.
+    ///
+    /// `editions` stays — it carries the edition that actually matched the
+    /// query, which is what shows "Kafka on the Shore" rather than the
+    /// work's original-language title 海辺のカフカ (see `presentation`). It
+    /// has to be named bare: the nested form `editions.title` is accepted
+    /// and then silently drops the whole block.
+    /// Internal rather than private so the regression guard in
+    /// OpenLibraryServiceTests can assert on it.
+    static let searchFields = [
+        "key",
+        "title",
+        "author_name",
+        "author_key",
+        "first_publish_year",
+        "cover_i",
+        "first_sentence",
+        "editions",
+    ].joined(separator: ",")
 
     let session: URLSession
 
@@ -124,7 +150,7 @@ struct OpenLibraryService: OpenLibraryServicing {
             URLQueryItem(name: "page", value: String(page)),
             // Makes the response carry the edition that matched the query,
             // rather than only the work's original-language title.
-            URLQueryItem(name: "fields", value: "*,editions"),
+            URLQueryItem(name: "fields", value: searchFields),
         ]
         guard let url = components?.url else {
             preconditionFailure("Invalid OpenLibrary search URL")
