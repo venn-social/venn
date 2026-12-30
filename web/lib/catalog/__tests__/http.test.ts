@@ -98,7 +98,9 @@ describe("catalogFetch", () => {
   it("sends a deadline with every request", async () => {
     // Without it the route handler waits the full platform limit and the
     // user reads a hung search as "nothing came up".
-    const fetchMock = vi.fn(async () => respond(200));
+    // Typed as fetch so `mock.calls` carries the init argument; inferred
+    // from a zero-arg closure it would be an empty tuple.
+    const fetchMock = vi.fn<typeof fetch>(async () => respond(200));
     vi.stubGlobal("fetch", fetchMock);
 
     await catalogFetch("https://x.test", { provider: "P" });

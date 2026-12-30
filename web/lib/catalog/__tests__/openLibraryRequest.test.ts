@@ -6,7 +6,9 @@ afterEach(() => {
 });
 
 async function capture(query: string): Promise<URL> {
-  const fetchMock = vi.fn(
+  // Typed as fetch so `mock.calls` carries the URL argument; inferred from
+  // a zero-arg closure it would be an empty tuple.
+  const fetchMock = vi.fn<typeof fetch>(
     async () => ({ ok: true, status: 200, json: async () => ({ docs: [] }) }) as Response
   );
   vi.stubGlobal("fetch", fetchMock);
