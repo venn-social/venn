@@ -409,3 +409,25 @@ export function MoreIcon(props: IconProps) {
     </Svg>
   );
 }
+
+/**
+ * How the collection wall is arranged.
+ *
+ * Three descending rules — the shape of iOS's
+ * `line.3.horizontal.decrease`, which is what the same control uses there.
+ * Deliberately not an up/down arrow pair: those read as "reverse the
+ * order", and this picks what the order *is*.
+ */
+export function ArrangeIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M4 7h16M6.5 12h11M9.5 17h5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}

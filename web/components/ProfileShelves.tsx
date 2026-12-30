@@ -1,14 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { MediaCover } from "@/components/MediaCover";
+import { LibraryArrangementMenu } from "@/components/LibraryArrangementMenu";
+import { LibraryTile } from "@/components/LibraryTile";
+import { LogEditor } from "@/components/LogEditor";
 import { MediaKindFilter, type KindFilter } from "@/components/MediaKindFilter";
-import { MediaOverflowMenu } from "@/components/MediaOverflowMenu";
-import { RatingChips } from "@/components/RatingChips";
-import { ratingToChoice, ratingToPost, type RatingChoice } from "@/lib/compose";
-import { loggedOnLabel } from "@/lib/relativeTime";
+import { ratingToPost, type RatingChoice } from "@/lib/compose";
+import {
+  arrangeLibrary,
+  availableArrangements,
+  type LibraryArrangement
+} from "@/lib/libraryArrangement";
 import { reorderHall } from "@/lib/hallOfFame";
 import {
   CaptionTooLongError,
@@ -86,6 +89,13 @@ export function ProfileShelves({
         : "collection";
   const setShelf = setChosen;
   const [kind, setKind] = useState<KindFilter>(null);
+  /**
+   * How the wall is cut. Read through `arrangement` below rather than used
+   * directly: narrowing to one kind can take the chosen arrangement away
+   * (a shelf of one decade has nothing to arrange by release date), and
+   * deriving the fallback beats resetting state from an effect.
+   */
+  const [chosenArrangement, setChosenArrangement] = useState<LibraryArrangement>("recent");
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The item whose rating is being edited, if any. */
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -116,13 +126,34 @@ export function ProfileShelves({
     () => new Set<MediaKind>(items.map((item) => item.media.kind)),
     [items]
   );
-  const visible = kind ? items.filter((item) => item.media.kind === kind) : items;
+  const visible = useMemo(
+    () => (kind ? items.filter((item) => item.media.kind === kind) : items),
+    [items, kind]
+  );
 
-  // Reordering is only coherent over the whole shelf: moving something
-  // inside a filtered view would write positions that ignore the hidden
-  // items.
-  const reorderable = canEdit && kind === null;
-  const ordered = visible;
+  const arrangements = useMemo(() => availableArrangements(visible), [visible]);
+  const arrangement = arrangements.includes(chosenArrangement) ? chosenArrangement : "recent";
+  const sections = useMemo(
+    () => arrangeLibrary(visible, arrangement),
+    [visible, arrangement]
+  );
+
+  // Reordering is only coherent over the whole shelf in its own order:
+  // moving something inside a filtered view would write positions that
+  // ignore the hidden items, and moving it inside a view sorted by year or
+  // rating would write positions nothing on screen reflects.
+  const reorderable = canEdit && kind === null && arrangement === "recent";
+  const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections]);
+  /**
+   * Where each cover sits in the wall as a whole, so a tile inside a
+   * section can name a position `movedLibraryOrder` understands. Only
+   * `recent` is reorderable and it is a single section, so these are the
+   * shelf's real positions rather than ones invented by a grouping.
+   */
+  const indexOf = useMemo(
+    () => new Map(ordered.map((item, index) => [item.id, index] as const)),
+    [ordered]
+  );
 
   /** Put the held cover where `toIndex` is, and write the new order. */
   function placeAt(toIndex: number) {
@@ -228,7 +259,19 @@ export function ProfileShelves({
         })}
       </div>
 
-      <MediaKindFilter selected={kind} onSelect={setKind} available={available} />
+      {/* One row: what is shown on the left, how it is laid out on the
+          right. The kind filter hides itself when a shelf holds a single
+          kind, so the arrangement glyph keeps its own box to stay put. */}
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <MediaKindFilter selected={kind} onSelect={setKind} available={available} />
+        </div>
+        <LibraryArrangementMenu
+          selected={arrangement}
+          onSelect={setChosenArrangement}
+          available={arrangements}
+        />
+      </div>
 
       {movingId && (
         // The mode has to announce itself. Picking "Reorder" out of a menu
@@ -251,90 +294,64 @@ export function ProfileShelves({
           {items.length === 0 ? emptyMessage : "Nothing of that type here yet."}
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
-          {ordered.map((item, index) => (
-            <li
-              key={item.id}
-              className={["group relative", movingId === item.id ? "opacity-40" : ""].join(" ")}
-            >
-              {movingId && movingId !== item.id ? (
-                // While something is held, every other cover is a place to
-                // put it rather than a link to open it.
-                <button
-                  type="button"
-                  onClick={() => placeAt(index)}
-                  aria-label={`Move here, before ${item.media.title}`}
-                  className="block w-full rounded-sm ring-2 ring-(--color-accent)/40 ring-offset-2 ring-offset-(--color-background) transition hover:ring-(--color-accent)"
-                >
-                  <MediaCover media={item.media} />
-                </button>
-              ) : (
-                <Link href={`/media/${item.media.id}`}>
-                  <MediaCover media={item.media} />
-                </Link>
+        <div className="flex flex-col gap-5">
+          {sections.map((section) => (
+            <div key={section.key} className="flex flex-col gap-2">
+              {/* Sticky, so you always know which run of the wall you are
+                  looking at while scrolling a long one. Absent for
+                  "Recent", whose single section needs no heading. */}
+              {section.title && (
+                <h3 className="sticky top-0 z-10 bg-(--color-background)/90 py-1 text-xs font-semibold tracking-wide text-(--color-text-secondary) uppercase backdrop-blur-sm">
+                  {section.title}
+                </h3>
               )}
-              {canEdit && (
-                <MediaOverflowMenu
-                  label={`Options for ${item.media.title}`}
-                  busy={busyId === item.id}
-                  actions={[
-                    { label: "Edit", onSelect: () => startEditing(item) },
-                    ...(reorderable && ordered.length > 1
-                      ? [{ label: "Reorder", onSelect: () => setMovingId(item.id) }]
-                      : []),
-                    {
-                      label: "Remove",
-                      destructive: true,
-                      onSelect: () => void handleRemove(item)
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+                {section.items.map((item) => (
+                  <LibraryTile
+                    key={item.id}
+                    item={item}
+                    busy={busyId === item.id}
+                    held={movingId === item.id}
+                    onPlace={
+                      movingId && movingId !== item.id
+                        ? () => placeAt(indexOf.get(item.id) ?? 0)
+                        : undefined
                     }
-                  ]}
-                />
-              )}
-              {editingId === item.id && (
-                <div className="absolute inset-x-0 top-full z-20 mt-1 flex w-[220px] flex-col gap-2 rounded-md border border-(--color-separator) bg-(--color-background) p-2 shadow-lg">
-                  <RatingChips
-                    value={ratingToChoice(item.rating)}
-                    onChange={(choice) => void handleRate(item, choice)}
+                    actions={
+                      canEdit
+                        ? [
+                            { label: "Edit", onSelect: () => startEditing(item) },
+                            ...(reorderable && ordered.length > 1
+                              ? [{ label: "Reorder", onSelect: () => setMovingId(item.id) }]
+                              : []),
+                            {
+                              label: "Remove",
+                              destructive: true,
+                              onSelect: () => void handleRemove(item)
+                            }
+                          ]
+                        : []
+                    }
+                    editor={
+                      editingId === item.id ? (
+                        <LogEditor
+                          item={item}
+                          captionDraft={captionDraft}
+                          onCaptionChange={setCaptionDraft}
+                          captionError={captionError}
+                          busy={busyId === item.id}
+                          onRate={(choice) => void handleRate(item, choice)}
+                          onSaveCaption={() => void handleSaveCaption(item)}
+                          onClose={() => setEditingId(null)}
+                        />
+                      ) : undefined
+                    }
                   />
-                  {/* When you logged it. Deliberately here rather than on
-                      the tile: the grid is a wall of artwork and a date
-                      under every cover would be the first thing to wreck
-                      it, but this is the one place you are already looking
-                      at a single item. */}
-                  <p className="text-xs text-(--color-text-secondary)">
-                    Logged {loggedOnLabel(item.createdAt)}
-                  </p>
-                  <textarea
-                    value={captionDraft}
-                    onChange={(event) => setCaptionDraft(event.target.value)}
-                    placeholder="Add a note"
-                    rows={2}
-                    aria-label={`Note on ${item.media.title}`}
-                    className="resize-none border-b border-(--color-separator) bg-transparent py-1 text-sm text-(--color-text-primary) outline-none placeholder:text-(--color-text-secondary) focus:border-(--color-text-secondary)"
-                  />
-                  {captionError && <p className="text-xs text-red-500">{captionError}</p>}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleSaveCaption(item)}
-                      className="text-sm font-semibold text-(--color-text-primary) disabled:opacity-50"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                      className="text-sm text-(--color-text-secondary) hover:text-(--color-text-primary)"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
-            </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );

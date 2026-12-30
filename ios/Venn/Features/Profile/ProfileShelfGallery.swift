@@ -16,6 +16,11 @@ struct ProfileShelfGallery: View {
     let items: [LibraryItem]
     let emptyMessage: LocalizedStringKey
 
+    /// How the wall is cut. The default leaves it exactly as the shelf
+    /// ordered it, which is also the only arrangement a manual reorder can
+    /// mean anything in — see ``LibraryArrangement``.
+    var arrangement: LibraryArrangement = .recent
+
     /// Your own shelf. Enables the context menu and dragging.
     var canEdit = false
     var onEdit: ((LibraryItem) -> Void)?
@@ -34,6 +39,21 @@ struct ProfileShelfGallery: View {
         return dragOrder.compactMap { byID[$0] }
     }
 
+    /// The wall, cut. Reordering is only coherent in the shelf's own order,
+    /// so dragging is off for every other arrangement: positions written
+    /// against a view sorted by year or rating describe nothing on screen.
+    private var sections: [LibrarySection] {
+        arrangement.sections(of: ordered)
+    }
+
+    private var isReorderable: Bool {
+        canEdit && arrangement == .recent
+    }
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.sm), count: 3)
+    }
+
     var body: some View {
         if items.isEmpty {
             Text(emptyMessage)
@@ -42,26 +62,52 @@ struct ProfileShelfGallery: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.Spacing.md)
         } else {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.sm), count: 3),
-                spacing: Theme.Spacing.sm
-            ) {
-                ForEach(ordered) { item in
-                    NavigationLink(value: item.media) {
-                        cover(for: item)
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.lg, pinnedViews: [.sectionHeaders]) {
+                ForEach(sections) { section in
+                    Section {
+                        LazyVGrid(columns: columns, spacing: Theme.Spacing.sm) {
+                            ForEach(section.items) { item in
+                                tile(for: item)
+                            }
+                        }
+                    } header: {
+                        header(section.title)
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu { menu(for: item) }
-                    .modifier(ReorderModifier(
-                        enabled: canEdit,
-                        item: item,
-                        ordered: ordered,
-                        dragging: $dragging,
-                        dragOrder: $dragOrder,
-                        onReorder: onReorder
-                    ))
                 }
             }
+        }
+    }
+
+    private func tile(for item: LibraryItem) -> some View {
+        NavigationLink(value: item.media) {
+            cover(for: item)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(for: item) }
+        .modifier(ReorderModifier(
+            enabled: isReorderable,
+            item: item,
+            ordered: ordered,
+            dragging: $dragging,
+            dragOrder: $dragOrder,
+            onReorder: onReorder
+        ))
+    }
+
+    /// Pinned, so you always know which run of the wall you are looking at
+    /// while scrolling a long one. Absent for `.recent`, whose single
+    /// section carries no title and therefore no heading.
+    @ViewBuilder
+    private func header(_ title: String) -> some View {
+        if !title.isEmpty {
+            Text(verbatim: title.uppercased())
+                .font(Theme.Font.caption.weight(.semibold))
+                .kerning(0.6)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Theme.Spacing.xs)
+                .background(.bar)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 

@@ -20,6 +20,10 @@ struct PublicProfileView: View {
     @State private var followViewModel: FollowViewModel?
     @State private var overlapViewModel: OverlapViewModel?
     @State private var shelf: ProfileShelf = .collection
+    /// How the wall is cut. Someone else's shelf gets the same control as
+    /// your own — arranging what a friend has logged by year or by what
+    /// they loved is the point of looking at it.
+    @State private var chosenArrangement: LibraryArrangement = .recent
     @State private var followListDestination: FollowListDestination?
 
     var body: some View {
@@ -89,12 +93,7 @@ struct PublicProfileView: View {
                 } else {
                     overlapSection
                     ShelfTabs(selection: $shelf)
-                    ProfileShelfGallery(
-                        items: shelf == .collection ? snapshot.collection : snapshot.watchlist,
-                        emptyMessage: shelf == .collection
-                            ? "Nothing logged yet."
-                            : "Nothing saved yet."
-                    )
+                    shelfGallery(snapshot)
                 }
             }
             .padding(.top, Theme.Spacing.sm)
@@ -102,6 +101,32 @@ struct PublicProfileView: View {
         }
         .scrollContentBackground(.hidden)
         .tracksGlassSkyParallax()
+    }
+
+    /// Someone else's wall: the same arrangement control as your own, but
+    /// with none of the editing affordances — there is nothing here to
+    /// reorder, rate or remove.
+    private func shelfGallery(_ snapshot: ProfileSnapshot) -> some View {
+        let items = shelf == .collection ? snapshot.collection : snapshot.watchlist
+        let arrangements = LibraryArrangement.available(for: items)
+        let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
+
+        return VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            HStack {
+                Spacer(minLength: 0)
+                LibraryArrangementMenu(
+                    selection: $chosenArrangement,
+                    available: arrangements
+                )
+            }
+            ProfileShelfGallery(
+                items: items,
+                emptyMessage: shelf == .collection
+                    ? "Nothing logged yet."
+                    : "Nothing saved yet.",
+                arrangement: arrangement
+            )
+        }
     }
 
     /// True when RLS is actually hiding this person's posts from the
