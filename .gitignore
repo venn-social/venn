@@ -97,3 +97,7 @@ memory/
 # .superpowers/ is subagent-driven-development's scratch state (task briefs,
 # review packages, the progress ledger) — per-worktree, meaningless to commit.
 .superpowers/
+
+# Python virtualenv for scripts/genre-clustering. Local only — the script
+# pulls in PyTorch via sentence-transformers, which is gigabytes.
+.venv/
