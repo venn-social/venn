@@ -5,7 +5,16 @@ import { Explorer } from "@/components/Explorer";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
-vi.mock("@/lib/compose", () => ({ upsertMedia: async () => "media-uuid" }));
+vi.mock("@/lib/compose", () => ({
+  upsertMedia: async () => "media-uuid",
+  isRateLimited: () => false
+}));
+
+const { saveCandidate } = vi.hoisted(() => ({ saveCandidate: vi.fn() }));
+vi.mock("@/lib/library", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/library")>("@/lib/library");
+  return { ...actual, saveCandidate };
+});
 
 function shelfOf(title: string, kind: "movie" | "book") {
   return {
@@ -75,6 +84,7 @@ const candidate = {
 
 beforeEach(() => {
   push.mockReset();
+  saveCandidate.mockReset().mockResolvedValue(undefined);
   searchProfiles.mockReset().mockResolvedValue([person]);
   fetchRecentMedia.mockReset().mockResolvedValue([]);
   // One result per kind, as the real endpoint returns — the All category
@@ -95,18 +105,18 @@ beforeEach(() => {
 
 describe("Explorer", () => {
   it("prompts for a search before anything is typed", () => {
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     expect(screen.getByText("Search everything")).toBeDefined();
   });
 
   it("shows the People prompt when that category is selected", () => {
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     fireEvent.click(screen.getByRole("tab", { name: "People" }));
     expect(screen.getByText("Find your people")).toBeDefined();
   });
 
   it("finds people and links each to their profile", async () => {
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     fireEvent.click(screen.getByRole("tab", { name: "People" }));
     fireEvent.change(screen.getByPlaceholderText(/Search for anything/), { target: { value: "maya" } });
 
@@ -116,7 +126,7 @@ describe("Explorer", () => {
 
   it("says so when nobody matches", async () => {
     searchProfiles.mockResolvedValue([]);
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     fireEvent.click(screen.getByRole("tab", { name: "People" }));
     fireEvent.change(screen.getByPlaceholderText(/Search for anything/), { target: { value: "zzz" } });
 
@@ -126,7 +136,7 @@ describe("Explorer", () => {
   it("opens a picked search result on its detail page", async () => {
     // It used to push /composer?q=<title>, which re-ran the search you had
     // just done and made you pick the same thing again to read about it.
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     fireEvent.change(screen.getByPlaceholderText(/Search for anything/), {
       target: { value: "past lives" }
     });
@@ -140,7 +150,7 @@ describe("Explorer", () => {
   it("never shows Recently added, whatever the catalog holds", async () => {
     // Per-kind tabs listed the newest rows in the catalog — what other
     // people happened to log, which belongs on a profile page.
-    render(<Explorer />);
+    render(<Explorer userId="viewer-1" />);
     fireEvent.click(screen.getByRole("tab", { name: "Movies" }));
 
     expect(await screen.findByText("No recommendations yet")).toBeDefined();
@@ -148,7 +158,7 @@ describe("Explorer", () => {
   });
 
   it("shows the shelves for the kind chosen, and only those", async () => {
-    render(<Explorer shelves={[mixedShelf]} />);
+    render(<Explorer shelves={[mixedShelf]} userId="viewer-1" />);
     fireEvent.click(screen.getByRole("tab", { name: "Books" }));
 
     expect(await screen.findByText("Trending this week")).toBeDefined();
@@ -156,5 +166,58 @@ describe("Explorer", () => {
     // the caption — so count cards, not text nodes.
     expect(screen.getAllByText("A Book").length).toBeGreaterThan(0);
     expect(screen.queryByText("A Film")).toBeNull();
+  });
+});
+
+describe("Explorer saving", () => {
+  /** Type a query and wait for the debounced search to land a result. */
+  async function search() {
+    render(<Explorer userId="viewer-1" />);
+    fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
+      target: { value: "past lives" }
+    });
+    await waitFor(() => expect(screen.getByText("Past Lives")).toBeDefined());
+  }
+
+  it("offers the save control on a search result", async () => {
+    await search();
+    // Explorer is the search people actually use — it had the pick but not
+    // the save, while the composer and iOS both had both.
+    expect(screen.getByRole("button", { name: "Want to watch" })).toBeDefined();
+  });
+
+  it("saves the result without opening the composer", async () => {
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
+
+    await waitFor(() =>
+      expect(saveCandidate).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          authorId: "viewer-1",
+          candidate: expect.objectContaining({ title: "Past Lives" })
+        })
+      )
+    );
+    // Saving is not picking: the composer must not have been opened.
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("says so on the row once it is saved", async () => {
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
+
+    // The shelf it landed on is on another screen, so the row is the only
+    // thing that can confirm it.
+    await waitFor(() => expect(screen.getByRole("button", { name: "In Up Next" })).toBeDefined());
+  });
+
+  it("surfaces a failure instead of pretending it saved", async () => {
+    saveCandidate.mockRejectedValue(new Error("nope"));
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
+
+    await waitFor(() => expect(screen.getByText("Could not save that. Try again.")).toBeDefined());
+    expect(screen.queryByRole("button", { name: "In Up Next" })).toBeNull();
   });
 });

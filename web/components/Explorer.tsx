@@ -6,6 +6,8 @@ import { browseKindFor, searchKindsFor, type ExploreCategory } from "@/component
 import { ProfileRow } from "@/components/ProfileRow";
 import { SearchPanel } from "@/components/SearchPanel";
 import type { MediaCandidate } from "@/lib/catalog/types";
+import { isRateLimited } from "@/lib/compose";
+import { saveCandidate } from "@/lib/library";
 import { searchProfiles } from "@/lib/people";
 import type { UserProfile } from "@/lib/profile";
 import { RecommendationShelves } from "@/components/RecommendationShelves";
@@ -18,10 +20,16 @@ const SEARCH_DEBOUNCE_MS = 350;
 interface ExplorerProps {
   /** Recommendation shelves, fetched on the server. Empty renders nothing. */
   shelves?: Shelf[];
+  /**
+   * The signed-in viewer, so a result can be saved without a round trip to
+   * find out who is asking. The page already has it; Explorer is behind a
+   * redirect, so there is never a case where it is absent.
+   */
+  userId: string;
 }
 
 /** Ports ExplorerView.swift: category chips over a search field. */
-export function Explorer({ shelves = [] }: ExplorerProps) {
+export function Explorer({ shelves = [], userId }: ExplorerProps) {
   const { open: openCandidate } = useOpenCandidate();
   const [category, setCategory] = useState<ExploreCategory>("all");
   const [query, setQuery] = useState("");
@@ -29,6 +37,38 @@ export function Explorer({ shelves = [] }: ExplorerProps) {
   const [candidates, setCandidates] = useState<MediaCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  /**
+   * Save a result where it sits.
+   *
+   * The composer gained this in #254 and Explorer did not, which left the
+   * two search surfaces disagreeing: the same row offered the bookmark in
+   * one and not the other, and iOS's Explorer had it in both. Explorer is
+   * also the search people actually use, so it was the half that mattered.
+   *
+   * No rating, no caption, no composer — saying you have not got to
+   * something yet is not a thing that needs a form.
+   */
+  async function save(candidate: MediaCandidate) {
+    setSavingId(candidate.id);
+    setError("");
+    try {
+      await saveCandidate(createClient(), { authorId: userId, candidate });
+      // The shelf this landed on is on another screen, so the row itself
+      // has to be what says it worked.
+      setSavedIds((was) => new Set(was).add(candidate.id));
+    } catch (caught) {
+      setError(
+        isRateLimited(caught)
+          ? "You're doing that a lot — give it a moment."
+          : "Could not save that. Try again."
+      );
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   const trimmed = query.trim();
   // Derived: an empty query means "show nothing" whatever the last search
@@ -140,7 +180,13 @@ export function Explorer({ shelves = [] }: ExplorerProps) {
       )}
 
       {category !== "people" && (
-        <CandidateList candidates={visibleCandidates} onPick={(c) => void openCandidate(c)} />
+        <CandidateList
+          candidates={visibleCandidates}
+          onPick={(c) => void openCandidate(c)}
+          onSave={(c) => void save(c)}
+          savedIds={savedIds}
+          savingId={savingId}
+        />
       )}
     </div>
   );
