@@ -1,6 +1,7 @@
 # Prettier should not touch these paths.
 
 # Build & generated artefacts
+.venv/
 build/
 DerivedData/
 .build/

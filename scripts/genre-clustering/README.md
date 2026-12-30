@@ -14,13 +14,24 @@ The result: ~30 semantic genres discovered from the data, not hand-curated.
 
 ## Setup
 
+Run this in a virtualenv, not against the system Python. `sentence-transformers`
+pulls in PyTorch, which is a couple of gigabytes — you want that in a folder you
+can delete, not spread through `/opt/homebrew`.
+
 ```bash
-# Install dependencies
+# From the repo root. Python comes from Homebrew (brew install python).
+python3 -m venv .venv
+source .venv/bin/activate
+
 pip install -r scripts/genre-clustering/requirements.txt
 
 # Confirm .env has SUPABASE_URL and SUPABASE_ANON_KEY
 cat .env | grep SUPABASE
 ```
+
+`.venv/` is gitignored. Every command below assumes it is activated — if
+`which python3` does not end in `.venv/bin/python3`, run `source .venv/bin/activate`
+again. To reclaim the space later, delete `.venv/` and recreate it when needed.
 
 ## Usage
 
