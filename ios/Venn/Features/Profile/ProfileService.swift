@@ -378,12 +378,43 @@ private struct PrivacyUpdate: Encodable {
 /// Wire payload for a rating edit. `position` and `caption` are deliberately
 /// absent so an edit never disturbs where the item sits or what was written
 /// about it.
-private struct RatingUpdatePayload: Encodable {
+/// Both payloads encode their optional explicitly, and that is the whole
+/// point of writing `encode(to:)` out by hand.
+///
+/// Swift's synthesised `Encodable` uses `encodeIfPresent` for an Optional,
+/// so a nil is *omitted from the JSON entirely* rather than sent as null.
+/// Against a PostgREST PATCH an absent key means "leave this column alone",
+/// so clearing a value silently did nothing: the request went out, returned
+/// 200, and the old value stayed. Encoding on an Optional writes null,
+/// which is what "clear this" has to mean on the wire.
+struct RatingUpdatePayload: Encodable {
     let action: PostAction
     let rating: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case action, rating
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(action, forKey: .action)
+        // Not encodeIfPresent: clearing a rating has to reach the column,
+        // or "tap the current choice to clear it" leaves the old number
+        // stranded on a row that no longer claims to have one.
+        try container.encode(rating, forKey: .rating)
+    }
 }
 
 /// Only the caption, so the rating and the logged date are left alone.
-private struct CaptionUpdatePayload: Encodable {
+struct CaptionUpdatePayload: Encodable {
     let caption: String?
+
+    enum CodingKeys: String, CodingKey {
+        case caption
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(caption, forKey: .caption)
+    }
 }

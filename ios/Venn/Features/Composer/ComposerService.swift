@@ -254,7 +254,7 @@ private struct MediaIDRow: Decodable {
     let id: UUID
 }
 
-private struct PostInsertPayload: Encodable {
+struct PostInsertPayload: Encodable {
     let authorId: UUID
     let mediaId: UUID
     let action: String
@@ -273,5 +273,21 @@ private struct PostInsertPayload: Encodable {
         self.action = action.rawValue
         self.rating = rating
         self.caption = caption
+    }
+
+    /// Written out so the optionals encode as null rather than vanishing.
+    ///
+    /// Synthesised `Encodable` uses `encodeIfPresent` for an Optional, and
+    /// this payload is sent to an *upsert*: on conflict an absent key means
+    /// "leave that column as it was". So re-logging something you had rated,
+    /// without a rating, kept the old rating on a row that no longer claimed
+    /// to have one.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(authorId, forKey: .authorId)
+        try container.encode(mediaId, forKey: .mediaId)
+        try container.encode(action, forKey: .action)
+        try container.encode(rating, forKey: .rating)
+        try container.encode(caption, forKey: .caption)
     }
 }

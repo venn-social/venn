@@ -21,11 +21,11 @@ import SwiftUI
 /// Mirrors the popover web shows from the ⋯ menu.
 struct LogEditSheet: View {
     let item: LibraryItem
-    /// Called with the action/rating pair to persist.
-    var onSave: (PostAction, Double?) -> Void
-    /// Called with the note to persist. Separate from `onSave` so a note
-    /// edit cannot move the logged date.
-    var onSaveCaption: (String) -> Void
+    /// Called with everything to persist. One callback rather than two, so
+    /// the rating write and the note write cannot race each other and the
+    /// sheet can stay open when either fails. They are still two separate
+    /// statements on the far side — see `ProfileView.saveEdit`.
+    var onSave: (PostAction, Double?, String) -> Void
 
     @Environment(\.dismiss)
     private var dismiss
@@ -66,8 +66,7 @@ struct LogEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let result = ComposerViewModel.RatingChoice.postValues(for: choice)
-                        onSaveCaption(caption)
-                        onSave(result.action, result.rating)
+                        onSave(result.action, result.rating, caption)
                     }
                     .accessibilityIdentifier("rating_edit_save")
                 }
@@ -147,5 +146,5 @@ struct LogEditSheet: View {
                 createdAt: Date(timeIntervalSince1970: 0)
             )
         )
-    ) { _, _ in } onSaveCaption: { _ in }
+    ) { _, _, _ in }
 }

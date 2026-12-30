@@ -35,6 +35,17 @@ enum LoadErrorReason: Equatable {
         case .unauthorized, .validation, .server, .unknown: .unknown
         }
     }
+
+    /// One sentence, for places with no room for a full `ErrorStateView` —
+    /// an alert over a sheet, say. Same words as the error state's title and
+    /// message, run together.
+    var sentence: String {
+        switch self {
+        case .offline: "You're offline. Check your connection and try again."
+        case .rateLimited: "Too many requests. Give it a moment, then try again."
+        case .unknown: "Something went wrong. Try again."
+        }
+    }
 }
 
 /// Search-shaped sibling of `LoadState` for debounced query screens.
