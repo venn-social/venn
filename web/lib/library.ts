@@ -38,7 +38,7 @@ export function toLibraryItem(row: LibraryItemRow): LibraryItem | null {
     action: row.action,
     rating: row.rating,
     createdAt: new Date(row.created_at),
-    media,
+    media
   };
 }
 
@@ -102,10 +102,7 @@ export function fetchWatchlist(
  * the author's, so this is safe to call optimistically; the app only ever
  * surfaces the control on your own profile.
  */
-export async function removeFromLibrary(
-  client: SupabaseClient,
-  postId: string
-): Promise<void> {
+export async function removeFromLibrary(client: SupabaseClient, postId: string): Promise<void> {
   const { error } = await client.from("posts").delete().eq("id", postId);
   if (error) throw error;
 }
@@ -158,15 +155,26 @@ export async function saveToWatchlist(
 /**
  * Log someone else's feed item into your own collection.
  *
- * A plain upsert, unlike `saveToWatchlist`: promoting something you had
- * saved into something you have consumed is the point, so overwriting is
- * correct here.
+ * Two statements, not one upsert. The plain upsert this replaces wrote
+ * `rating: null, caption: null` over whatever was already there, so tapping
+ * the tick on a film you had rated "Love" with a caption silently threw
+ * both away and demoted the row to a bare log. `saveToWatchlist` already
+ * guards against the same accident in the other direction; this is the
+ * missing half of that guard.
+ *
+ * So: insert if you have nothing for this item, and otherwise promote only
+ * a watchlist row. Anything you have already consumed is left exactly as it
+ * is — tapping "log" on it is a no-op, which is the only sane reading of
+ * logging something that is already logged.
+ *
+ * Both statements are safe in any order and safe to repeat, so two
+ * concurrent taps cannot interleave into a lost rating.
  */
 export async function logFromFeed(
   client: SupabaseClient,
   options: { authorId: string; mediaId: string }
 ): Promise<void> {
-  const { error } = await client.from("posts").upsert(
+  const { error: insertError } = await client.from("posts").upsert(
     {
       author_id: options.authorId,
       media_id: options.mediaId,
@@ -174,9 +182,19 @@ export async function logFromFeed(
       rating: null,
       caption: null
     },
-    { onConflict: "author_id,media_id" }
+    { onConflict: "author_id,media_id", ignoreDuplicates: true }
   );
-  if (error) throw error;
+  if (insertError) throw insertError;
+
+  // Only a watchlist row is promoted. The `action` filter is what protects
+  // an existing rating and caption; without it this is the old bug again.
+  const { error: promoteError } = await client
+    .from("posts")
+    .update({ action: "logged" as PostAction })
+    .eq("author_id", options.authorId)
+    .eq("media_id", options.mediaId)
+    .eq("action", "saved" as PostAction);
+  if (promoteError) throw promoteError;
 }
 
 /**
@@ -187,10 +205,7 @@ export async function logFromFeed(
  * shelf whose positions have drifted comes back consistent. Same shape as
  * `reorderList`.
  */
-export async function reorderLibrary(
-  client: SupabaseClient,
-  postIds: string[]
-): Promise<void> {
+export async function reorderLibrary(client: SupabaseClient, postIds: string[]): Promise<void> {
   const { error } = await client.rpc("reorder_library_items", { _post_ids: postIds });
   if (error) throw error;
 }
@@ -202,11 +217,7 @@ export async function reorderLibrary(
  * render the new arrangement before the write lands. Returns the input
  * unchanged if either end is out of range.
  */
-export function movedLibraryOrder(
-  items: LibraryItem[],
-  postId: string,
-  toIndex: number
-): string[] {
+export function movedLibraryOrder(items: LibraryItem[], postId: string, toIndex: number): string[] {
   const ids = items.map((item) => item.id);
   const from = ids.indexOf(postId);
   if (from === -1 || toIndex < 0 || toIndex >= ids.length || from === toIndex) return ids;
