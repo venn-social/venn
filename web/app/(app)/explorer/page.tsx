@@ -18,7 +18,7 @@ export default async function ExplorerPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-lg lg:max-w-4xl xl:max-w-6xl flex-col px-4 pt-5 pb-8">
-      <Explorer shelves={shelves} />
+      <Explorer shelves={shelves} userId={user.id} />
     </main>
   );
 }
