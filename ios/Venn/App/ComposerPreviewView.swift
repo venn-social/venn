@@ -72,6 +72,10 @@ import SwiftUI
             UUID()
         }
 
+        func save(candidate _: MediaCandidate, authorID _: UUID) async throws -> UUID {
+            UUID()
+        }
+
         func log(
             candidate: MediaCandidate,
             authorID: UUID,

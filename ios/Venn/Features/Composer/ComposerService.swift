@@ -33,6 +33,17 @@ protocol ComposerServicing: Sendable {
         rating: Double?,
         caption: String?
     ) async throws -> Post
+
+    /// Put a candidate on the saved shelf without disturbing anything you
+    /// already have for it.
+    ///
+    /// Insert-if-absent, unlike ``log``. A plain upsert here quietly
+    /// demoted a film you had rated back to `saved` and threw the rating
+    /// and the note away with it — the one outcome nobody wants from
+    /// tapping a save control. Mirrors web's `saveToWatchlist`.
+    ///
+    /// Returns the media row's id so callers can carry on with lists.
+    func save(candidate: MediaCandidate, authorID: UUID) async throws -> UUID
 }
 
 /// Production implementation. Holds the three external search services and
@@ -100,6 +111,31 @@ struct ComposerService: ComposerServicing {
                 rating: rating,
                 caption: caption
             )
+        } catch let error as AppError {
+            throw error
+        } catch {
+            throw AppError.from(error)
+        }
+    }
+
+    func save(candidate: MediaCandidate, authorID: UUID) async throws -> UUID {
+        do {
+            let mediaID = try await upsertMedia(candidate: candidate)
+            try await client
+                .from("posts")
+                .upsert(
+                    PostInsertPayload(
+                        authorID: authorID,
+                        mediaID: mediaID,
+                        action: .saved,
+                        rating: nil,
+                        caption: nil
+                    ),
+                    onConflict: "author_id,media_id",
+                    ignoreDuplicates: true
+                )
+                .execute()
+            return mediaID
         } catch let error as AppError {
             throw error
         } catch {

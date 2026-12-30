@@ -54,6 +54,18 @@ protocol ProfileServicing: Sendable {
     /// rating; the caption and media stay as they were.
     func updateRating(postID: UUID, action: PostAction, rating: Double?) async throws
 
+    /// Change the note on a post you already have.
+    ///
+    /// Captions were write-once: the composer set one and nothing could
+    /// touch it afterwards. Only the caption — keeping it apart from the
+    /// rating is what stops fixing a typo from moving `created_at`, since
+    /// `posts_touch_on_state_change` fires on action and rating only.
+    ///
+    /// An empty note clears it rather than failing: `posts_caption_length`
+    /// allows null, and removing a note you no longer want is an edit.
+    /// Mirrors web's `updatePostCaption`.
+    func updateCaption(postID: UUID, caption: String) async throws
+
     /// Rewrite a shelf's order. Sends every id rather than the moved pair,
     /// so one statement settles it and a drifted shelf comes back
     /// consistent. Mirrors web's `reorderLibrary`.
@@ -191,6 +203,27 @@ struct ProfileService: ProfileServicing {
             try await client
                 .from("posts")
                 .update(RatingUpdatePayload(action: action, rating: rating))
+                .eq("id", value: postID)
+                .execute()
+        } catch {
+            throw AppError.from(error)
+        }
+    }
+
+    func updateCaption(postID: UUID, caption: String) async throws {
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value: String?
+        if !trimmed.isEmpty {
+            guard case let .valid(sanitised) = Sanitize.caption(caption) else {
+                throw AppError.validation("Notes max out at 500 characters.")
+            }
+            value = sanitised
+        }
+
+        do {
+            try await client
+                .from("posts")
+                .update(CaptionUpdatePayload(caption: value))
                 .eq("id", value: postID)
                 .execute()
         } catch {
@@ -348,4 +381,9 @@ private struct PrivacyUpdate: Encodable {
 private struct RatingUpdatePayload: Encodable {
     let action: PostAction
     let rating: Double?
+}
+
+/// Only the caption, so the rating and the logged date are left alone.
+private struct CaptionUpdatePayload: Encodable {
+    let caption: String?
 }

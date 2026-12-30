@@ -24,6 +24,16 @@ vi.mock("@/lib/compose", async () => {
   return { ...actual, upsertMedia, createPost };
 });
 
+const { saveToWatchlist, saveCandidate } = vi.hoisted(() => ({
+  saveToWatchlist: vi.fn(),
+  saveCandidate: vi.fn()
+}));
+
+vi.mock("@/lib/library", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/library")>("@/lib/library");
+  return { ...actual, saveToWatchlist, saveCandidate };
+});
+
 const candidate = {
   id: "tmdb:1",
   title: "Past Lives",
@@ -39,6 +49,8 @@ const candidate = {
 beforeEach(() => {
   upsertMedia.mockReset().mockResolvedValue("media-1");
   createPost.mockReset().mockResolvedValue(undefined);
+  saveToWatchlist.mockReset().mockResolvedValue(undefined);
+  saveCandidate.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({ ok: true, json: async () => ({ candidates: [candidate] }) }))
@@ -78,18 +90,21 @@ describe("Composer", () => {
     expect(createPost.mock.calls[0][1]).toMatchObject({ action: "logged", rating: null });
   });
 
-  it("saves to the watchlist without a rating or caption", async () => {
+  it("saves without ever overwriting a row it did not insert", async () => {
+    // `createPost` upserts and overwrites on conflict, so routing a save
+    // through it demoted anything already rated and threw the rating and
+    // the note away. The guarded path is insert-if-absent.
     render(<Composer userId="u1" />);
     await pickTheMovie();
 
     fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
 
-    await waitFor(() => expect(createPost).toHaveBeenCalled());
-    expect(createPost.mock.calls[0][1]).toMatchObject({
-      action: "saved",
-      rating: null,
-      caption: null
+    await waitFor(() => expect(saveToWatchlist).toHaveBeenCalled());
+    expect(saveToWatchlist.mock.calls[0][1]).toMatchObject({
+      authorId: "u1",
+      mediaId: "media-1"
     });
+    expect(createPost).not.toHaveBeenCalled();
   });
 
   it("starts from the kind and query it was given", async () => {
@@ -170,7 +185,7 @@ describe("starring on the way in", () => {
     await pickSomething();
     fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
     fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
-    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    await waitFor(() => expect(saveToWatchlist).toHaveBeenCalled());
     expect(addToHall).not.toHaveBeenCalled();
   });
 

@@ -44,8 +44,10 @@ struct ProfileView: View {
                     MediaDetailView(media: media)
                 }
                 .sheet(item: $editingItem) { item in
-                    RatingEditSheet(item: item) { action, rating in
+                    LogEditSheet(item: item) { action, rating in
                         Task { await updateRating(item, action: action, rating: rating) }
+                    } onSaveCaption: { caption in
+                        Task { await updateCaption(item, caption: caption) }
                     }
                 }
                 .navigationDestination(isPresented: $showFollowRequests) {
@@ -229,6 +231,14 @@ struct ProfileView: View {
         try? await service.updateRating(postID: item.id, action: action, rating: rating)
         editingItem = nil
         await viewModel?.load()
+    }
+
+    /// Its own call, not folded into `updateRating`: the caption must not
+    /// travel with action or rating, or the trigger that moves `created_at`
+    /// would fire on a note edit.
+    private func updateCaption(_ item: LibraryItem, caption: String) async {
+        let service = ProfileService(client: clientProvider.client)
+        try? await service.updateCaption(postID: item.id, caption: caption)
     }
 
     private func makeLibraryViewModel(for dest: LibraryDestination) -> LibraryViewModel {

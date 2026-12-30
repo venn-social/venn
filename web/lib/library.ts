@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { MediaCandidate } from "@/lib/catalog/types";
+import { upsertMedia } from "@/lib/compose";
 import { toMedia, type Media, type MediaKind, type MediaRow } from "@/lib/media";
 import type { PostAction } from "@/lib/feed";
+import { sanitizeCaption } from "@/lib/sanitize";
 
 /**
  * A post joined with its media — the building block for both the watchlist
@@ -12,6 +15,8 @@ export interface LibraryItem {
   id: string;
   action: PostAction;
   rating: number | null;
+  /** The note, so the editor can open on what is actually stored. */
+  caption: string | null;
   createdAt: Date;
   media: Media;
 }
@@ -20,6 +25,7 @@ export interface LibraryItemRow {
   id: string;
   action: PostAction;
   rating: number | null;
+  caption: string | null;
   created_at: string;
   media: MediaRow;
 }
@@ -37,6 +43,7 @@ export function toLibraryItem(row: LibraryItemRow): LibraryItem | null {
     id: row.id,
     action: row.action,
     rating: row.rating,
+    caption: row.caption,
     createdAt: new Date(row.created_at),
     media
   };
@@ -59,7 +66,7 @@ async function libraryItems(
 ): Promise<LibraryItem[]> {
   let query = client
     .from("posts")
-    .select("id, action, rating, created_at, media!inner(*)")
+    .select("id, action, rating, caption, created_at, media!inner(*)")
     .eq("author_id", userId)
     .in("action", actions as PostAction[]);
 
@@ -125,6 +132,49 @@ export async function updatePostRating(
     .update({ action: options.action, rating: options.rating })
     .eq("id", postId);
   if (error) throw error;
+}
+
+/**
+ * Change the note on a post you already have.
+ *
+ * Captions were write-once: the composer set one when you logged something
+ * and nothing could touch it afterwards, which is most of "there doesn't
+ * seem to be a way for me to edit what I have already logged". Comments on
+ * a post have been editable since `editable_comments`; the post's own note
+ * was the gap.
+ *
+ * Only the caption. Rating goes through `updatePostRating`, and keeping
+ * them apart is what stops an edit to a note from moving `created_at`: the
+ * `posts_touch_on_state_change` trigger fires on action and rating only, so
+ * fixing a typo does not resurface a year-old log in everyone's feed or
+ * rewrite the date it was logged on.
+ *
+ * An empty caption clears it rather than failing. Same reading as the
+ * composer's, and `posts_caption_length` allows null — removing a note you
+ * no longer want is an edit, not an error.
+ */
+export async function updatePostCaption(
+  client: SupabaseClient,
+  postId: string,
+  caption: string
+): Promise<void> {
+  let value: string | null = null;
+  if (caption.trim().length > 0) {
+    const result = sanitizeCaption(caption);
+    if (!result.valid) throw new CaptionTooLongError();
+    value = result.value;
+  }
+
+  const { error } = await client.from("posts").update({ caption: value }).eq("id", postId);
+  if (error) throw error;
+}
+
+/** A caption past the 500 the column allows. */
+export class CaptionTooLongError extends Error {
+  constructor() {
+    super("Caption too long");
+    this.name = "CaptionTooLongError";
+  }
 }
 
 /**
@@ -195,6 +245,31 @@ export async function logFromFeed(
     .eq("media_id", options.mediaId)
     .eq("action", "saved" as PostAction);
   if (promoteError) throw promoteError;
+}
+
+/**
+ * Put a search result straight on the saved shelf, without walking through
+ * the composer.
+ *
+ * The saved action used to be reachable only from the bottom of the
+ * composer, in the row where Log and Cancel live — so saying "I want to
+ * read this" meant opening a flow built around "I have read this" and then
+ * picking the quieter of two buttons sitting where a confirm/cancel pair
+ * normally sits. Saving is not a confirmation of anything; it is a thing
+ * you do to a search result, and it belongs on the result.
+ *
+ * Resolves the candidate to a media row first, exactly as logging does, so
+ * both paths share one definition of what the thing is.
+ *
+ * Insert-if-absent, like `saveToWatchlist`: this must never demote
+ * something already in your collection.
+ */
+export async function saveCandidate(
+  client: SupabaseClient,
+  options: { authorId: string; candidate: MediaCandidate }
+): Promise<void> {
+  const mediaId = await upsertMedia(client, options.candidate);
+  await saveToWatchlist(client, { authorId: options.authorId, mediaId });
 }
 
 /**

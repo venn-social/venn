@@ -20,3 +20,25 @@ export function shortRelativeTime(date: Date, now: Date = new Date()): string {
   if (elapsed < WEEK) return `${Math.floor(elapsed / DAY)}d`;
   return `${Math.floor(elapsed / WEEK)}w`;
 }
+
+/**
+ * The day something was logged, written out.
+ *
+ * `shortRelativeTime` is right for a feed, where everything is recent and
+ * the row has no space. It is wrong for "when did I log this": a shelf
+ * holds years of things, and "68w" is not an answer to that question.
+ *
+ * Deliberately no time of day. The hour you logged a film is noise; the day
+ * is the thing people remember and the thing a year in review counts by.
+ *
+ * `locale` is injectable so formatting is deterministic in tests — left
+ * undefined it follows the reader's own locale, which is what a bare date
+ * should do.
+ */
+export function loggedOnLabel(date: Date, locale?: string): string {
+  return date.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+}

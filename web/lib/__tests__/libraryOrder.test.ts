@@ -6,6 +6,7 @@ function item(id: string): LibraryItem {
     id,
     action: "logged",
     rating: null,
+  caption: null,
     createdAt: new Date("2026-08-01T10:00:00Z"),
     media: {
       id: `m-${id}`,

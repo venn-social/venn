@@ -20,6 +20,16 @@ struct ExplorerView: View {
     @Environment(AuthState.self)
     private var authState
 
+    /// Who is saving, when anybody is. Nil signs the save control off the
+    /// row rather than letting it fail on tap.
+    private var viewerID: UUID? {
+        if case let .signedIn(session) = authState.status {
+            session.user.id
+        } else {
+            nil
+        }
+    }
+
     @State private var query = ""
     @State private var selectedCategory: ExplorerCategory = .all
     @State private var path = NavigationPath()
@@ -201,9 +211,14 @@ struct ExplorerView: View {
                 } else {
                     VStack(spacing: Theme.Spacing.sm) {
                         ForEach(candidates) { candidate in
-                            ExplorerSearchResultRow(candidate: candidate) {
-                                vm.pick(candidate)
-                            }
+                            ExplorerSearchResultRow(
+                                candidate: candidate,
+                                onTap: { vm.pick(candidate) },
+                                onSave: viewerID.map { id in
+                                    { Task { await vm.save(candidate: candidate, authorID: id) } }
+                                },
+                                isSaved: vm.savedCandidateIDs.contains(candidate.id)
+                            )
                             .vennScrollDepth()
                         }
                     }
