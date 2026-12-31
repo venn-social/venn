@@ -75,9 +75,12 @@ struct GoodreadsImportTests {
         #expect(hungerGames?.isbn == "9780439023481")
         #expect(hungerGames?.year == 2008)
         #expect(hungerGames?.consumedAt == "2023-01-15")
-        #expect(entry("Middlemarch")?.rating == 3)
+        // 4 stars is Worth It, and 3 is Maybe — a rating in its own right
+        // now rather than a discarded one. See ``ImportRating``.
+        #expect(entry("Middlemarch")?.rating == 4)
         #expect(entry("Middlemarch")?.year == 1871)
-        #expect(entry("Stoner")?.action == .logged)
+        #expect(entry("Stoner")?.action == .rated)
+        #expect(entry("Stoner")?.rating == 3)
         #expect(entry("Bad Book")?.rating == 1)
     }
 

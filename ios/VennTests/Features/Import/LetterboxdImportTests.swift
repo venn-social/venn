@@ -69,10 +69,12 @@ struct LetterboxdImportTests {
     }
 
     @Test
-    func logsAMiddlingRatingWithoutASentiment() {
+    func keepsAMiddlingRatingAsMaybe() {
+        // Three stars used to import as an opinion-free log, because the old
+        // three-way scale had no way to say "it was fine". Maybe can say it.
         let film = entry("Crouching Tiger, Hidden Dragon")
-        #expect(film?.action == .logged)
-        #expect(film?.rating == nil)
+        #expect(film?.action == .rated)
+        #expect(film?.rating == 3)
         #expect(film?.consumedAt == "2023-06-01")
     }
 
