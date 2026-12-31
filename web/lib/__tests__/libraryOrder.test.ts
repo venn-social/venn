@@ -8,6 +8,7 @@ function item(id: string): LibraryItem {
     rating: null,
   caption: null,
     createdAt: new Date("2026-08-01T10:00:00Z"),
+    hallPosition: null,
     media: {
       id: `m-${id}`,
       kind: "movie",

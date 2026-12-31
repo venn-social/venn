@@ -19,7 +19,11 @@ struct PublicProfileView: View {
     @State private var viewModel: ProfileViewModel?
     @State private var followViewModel: FollowViewModel?
     @State private var overlapViewModel: OverlapViewModel?
-    @State private var shelf: ProfileShelf = .collection
+    /// The tab you picked, if you picked one. Resolved through
+    /// ``ProfileSnapshot/startingShelf(preferring:)``, so a profile with
+    /// Favorites opens on them — which on somebody else's page is the
+    /// answer to the question you came to ask.
+    @State private var chosenShelf: ProfileShelf?
     /// How the wall is cut. Someone else's shelf gets the same control as
     /// your own — arranging what a friend has logged by year or by what
     /// they loved is the point of looking at it.
@@ -92,7 +96,13 @@ struct PublicProfileView: View {
                     lockedContent
                 } else {
                     overlapSection
-                    ShelfTabs(selection: $shelf)
+                    ShelfTabs(
+                        selection: Binding(
+                            get: { snapshot.startingShelf(preferring: chosenShelf) },
+                            set: { chosenShelf = $0 }
+                        ),
+                        shelves: snapshot.shelves
+                    )
                     shelfGallery(snapshot)
                 }
             }
@@ -107,7 +117,8 @@ struct PublicProfileView: View {
     /// with none of the editing affordances — there is nothing here to
     /// reorder, rate or remove.
     private func shelfGallery(_ snapshot: ProfileSnapshot) -> some View {
-        let items = shelf == .collection ? snapshot.collection : snapshot.watchlist
+        let shelf = snapshot.startingShelf(preferring: chosenShelf)
+        let items = snapshot.items(on: shelf)
         let arrangements = LibraryArrangement.available(for: items)
         let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
 
@@ -121,9 +132,7 @@ struct PublicProfileView: View {
             }
             ProfileShelfGallery(
                 items: items,
-                emptyMessage: shelf == .collection
-                    ? "Nothing logged yet."
-                    : "Nothing saved yet.",
+                emptyMessage: LocalizedStringKey(shelf.emptyMessage(mine: false)),
                 arrangement: arrangement
             )
         }
@@ -290,7 +299,8 @@ struct PublicProfileView: View {
         if viewModel == nil {
             let viewModel = ProfileViewModel(
                 userID: profile.id,
-                service: ProfileService(client: clientProvider.client)
+                service: ProfileService(client: clientProvider.client),
+                favoritesService: FavoritesService(client: clientProvider.client)
             )
             self.viewModel = viewModel
             await viewModel.load()

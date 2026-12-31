@@ -66,7 +66,7 @@ export async function fetchMediaStanding(
 export async function fetchHall(client: SupabaseClient, userId: string): Promise<LibraryItem[]> {
   const { data, error } = await client
     .from("posts")
-    .select("id, action, rating, caption, created_at, media!inner(*)")
+    .select("id, action, rating, caption, created_at, hall_position, media!inner(*)")
     .eq("author_id", userId)
     .not("hall_position", "is", null)
     .order("hall_position", { ascending: true });

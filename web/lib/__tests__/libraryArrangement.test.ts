@@ -24,6 +24,7 @@ function item(id: string, options: Options = {}): LibraryItem {
     rating: options.rating ?? null,
     caption: null,
     createdAt: new Date(options.logged ?? "2026-08-01T10:00:00Z"),
+    hallPosition: null,
     media: {
       id: `m-${id}`,
       kind: options.kind ?? "movie",

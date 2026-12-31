@@ -8,7 +8,8 @@ struct ProfileViewModelTests {
     func initialStateIsLoading() {
         let viewModel = ProfileViewModel(
             userID: .init(),
-            service: FakeProfileService()
+            service: FakeProfileService(),
+            favoritesService: FakeFavoritesService()
         )
         #expect(viewModel.state == .loading)
     }
@@ -20,12 +21,12 @@ struct ProfileViewModelTests {
         let service = FakeProfileService()
         service.result = .success(profile)
         service.followCountsResult = .success(counts)
-        let viewModel = ProfileViewModel(userID: profile.id, service: service)
+        let viewModel = ProfileViewModel(userID: profile.id, service: service, favoritesService: FakeFavoritesService())
 
         await viewModel.load()
 
         #expect(viewModel.state == .loaded(
-            .init(profile: profile, followCounts: counts, collection: [], watchlist: [])
+            .init(profile: profile, followCounts: counts, favorites: [], collection: [], watchlist: [])
         ))
         #expect(service.lastRequestedID == profile.id)
         #expect(service.lastFollowCountsID == profile.id)
@@ -66,7 +67,7 @@ struct ProfileViewModelTests {
         let service = FakeProfileService()
         service.result = .success(makeProfile(username: "ada"))
         service.followCountsResult = .failure(AppError.network)
-        let viewModel = ProfileViewModel(userID: .init(), service: service)
+        let viewModel = ProfileViewModel(userID: .init(), service: service, favoritesService: FakeFavoritesService())
 
         await viewModel.load()
 
@@ -78,7 +79,7 @@ struct ProfileViewModelTests {
         struct Boom: Error {}
         let service = FakeProfileService()
         service.result = .failure(Boom())
-        let viewModel = ProfileViewModel(userID: .init(), service: service)
+        let viewModel = ProfileViewModel(userID: .init(), service: service, favoritesService: FakeFavoritesService())
         await viewModel.load()
         #expect(viewModel.state == .error(.unknown))
 
@@ -98,7 +99,7 @@ struct ProfileViewModelTests {
         let service = FakeProfileService()
         service.result = .success(profile)
         service.followCountsResult = .success(FollowCounts(followers: 1, following: 0))
-        let viewModel = ProfileViewModel(userID: profile.id, service: service)
+        let viewModel = ProfileViewModel(userID: profile.id, service: service, favoritesService: FakeFavoritesService())
         await viewModel.load()
 
         service.followCountsResult = .success(FollowCounts(followers: 2, following: 0))
@@ -108,6 +109,7 @@ struct ProfileViewModelTests {
             .init(
                 profile: profile,
                 followCounts: FollowCounts(followers: 2, following: 0),
+                favorites: [],
                 collection: [],
                 watchlist: []
             )
@@ -121,14 +123,14 @@ struct ProfileViewModelTests {
         let service = FakeProfileService()
         service.result = .success(profile)
         service.followCountsResult = .success(counts)
-        let viewModel = ProfileViewModel(userID: profile.id, service: service)
+        let viewModel = ProfileViewModel(userID: profile.id, service: service, favoritesService: FakeFavoritesService())
         await viewModel.load()
 
         service.followCountsResult = .failure(AppError.network)
         await viewModel.refreshFollowCounts()
 
         #expect(viewModel.state == .loaded(
-            .init(profile: profile, followCounts: counts, collection: [], watchlist: [])
+            .init(profile: profile, followCounts: counts, favorites: [], collection: [], watchlist: [])
         ))
     }
 
@@ -140,7 +142,7 @@ struct ProfileViewModelTests {
         service.followCountsResult = .failure(error)
         service.collectionResult = .failure(error)
         service.watchlistResult = .failure(error)
-        return ProfileViewModel(userID: .init(), service: service)
+        return ProfileViewModel(userID: .init(), service: service, favoritesService: FakeFavoritesService())
     }
 
     private func makeProfile(username: String) -> UserProfile {
@@ -215,4 +217,58 @@ final class FakeProfileService: ProfileServicing, @unchecked Sendable {
     func reorderLibrary(postIDs _: [UUID]) async throws {}
 
     private struct NotConfigured: Error {}
+}
+
+/// Stands in for `FavoritesService`. Hand-rolled like its sibling rather than
+/// generated, so a test can make the shelf full or make a write fail without
+/// a network.
+final class FakeFavoritesService: FavoritesServicing, @unchecked Sendable {
+    var items: [LibraryItem] = []
+    var standingResult: MediaStanding?
+    var placement = FavoritePlacement(added: true, full: false)
+    var shouldThrow = false
+
+    private(set) var removed: [(authorID: UUID, mediaID: UUID)] = []
+    private(set) var reordered: [[UUID]] = []
+    private(set) var added: [(authorID: UUID, mediaID: UUID)] = []
+
+    func favorites(for _: UUID) async throws -> [LibraryItem] {
+        if shouldThrow {
+            throw AppError.unknown(message: "fake")
+        }
+        return items
+    }
+
+    func standing(userID _: UUID, mediaID _: UUID) async throws -> MediaStanding? {
+        if shouldThrow {
+            throw AppError.unknown(message: "fake")
+        }
+        return standingResult
+    }
+
+    func add(
+        authorID: UUID,
+        mediaID: UUID,
+        standing _: MediaStanding?
+    ) async throws -> FavoritePlacement {
+        if shouldThrow {
+            throw AppError.unknown(message: "fake")
+        }
+        added.append((authorID, mediaID))
+        return placement
+    }
+
+    func remove(authorID: UUID, mediaID: UUID) async throws {
+        if shouldThrow {
+            throw AppError.unknown(message: "fake")
+        }
+        removed.append((authorID, mediaID))
+    }
+
+    func reorder(postIDs: [UUID]) async throws {
+        if shouldThrow {
+            throw AppError.unknown(message: "fake")
+        }
+        reordered.append(postIDs)
+    }
 }

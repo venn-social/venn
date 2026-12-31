@@ -13,6 +13,12 @@ import { createPost, isRateLimited, upsertMedia } from "@/lib/compose";
 import type { MediaKind } from "@/lib/media";
 import { recommendationToPost, type Recommendation } from "@/lib/recommendation";
 import { sanitizeCaption } from "@/lib/sanitize";
+import {
+  ADD_TO_FAVORITES,
+  FAVORITES,
+  FAVORITES_FULL,
+  IN_FAVORITES
+} from "@/lib/favoritesShelf";
 import { addToHall } from "@/lib/hallOfFame";
 import { saveCandidate, saveToWatchlist } from "@/lib/library";
 import { wantLabel } from "@/lib/savedShelf";
@@ -65,6 +71,8 @@ export function Composer({
   const [caption, setCaption] = useState("");
   /** Put it on the profile as well as in the collection. */
   const [starred, setStarred] = useState(false);
+  /** Answered "not this one" for this composition. Reset with everything else. */
+  const [promptDismissed, setPromptDismissed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   /**
@@ -199,7 +207,7 @@ export function Composer({
           standing: { postId: "", action: postAction, hallPosition: null }
         });
         if (placed.full) {
-          setError("Logged, but your profile already holds twelve — take one out to add this.");
+          setError(`Logged, but ${FAVORITES_FULL.toLowerCase()}.`);
         }
       }
 
@@ -251,6 +259,8 @@ export function Composer({
               setLogged(null);
               setPicked(null);
               setRating(null);
+              setStarred(false);
+              setPromptDismissed(false);
               setCaption("");
               setQuery("");
             }}
@@ -279,6 +289,41 @@ export function Composer({
 
         <RecommendationPicker value={rating} onChange={setRating} />
 
+        {/* The question the top tier earns.
+
+            Picking "Don't Miss It" is the strongest thing you can say about a
+            thing, so it is the one moment worth asking whether this is also
+            one of the twelve that represent you. It is a nudge and not a gate:
+            the control below stays available whatever you answered, because
+            something you merely thought was Worth It can still be a favourite.
+
+            Dismissing it hides it for this composition only. Nothing is
+            written either way until Log. */}
+        {rating === "dontMiss" && !starred && !promptDismissed && (
+          <div className="flex flex-col gap-2 rounded-md border border-(--color-accent)/40 bg-(--color-accent)/5 p-3">
+            <p className="text-sm font-semibold text-(--color-text-primary)">
+              {`One of your ${FAVORITES}?`}
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setStarred(true)}
+                className="flex items-center gap-1.5 rounded-pill bg-(--color-accent) py-1.5 pl-2.5 pr-3.5 text-sm font-semibold text-(--color-on-accent)"
+              >
+                <StarIcon size={14} filled />
+                {ADD_TO_FAVORITES}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPromptDismissed(true)}
+                className="text-sm font-semibold text-(--color-text-secondary) hover:text-(--color-text-primary)"
+              >
+                Not this one
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Starring is a statement about you, not about the thing.
             It used to sit in the rating row, separated only by `ml-auto` —
             same row, same pill, same size as the three sentiment chips, so
@@ -300,7 +345,7 @@ export function Composer({
           }
         >
           <StarIcon size={16} filled={starred} />
-          {starred ? "On your profile" : "Add to your profile"}
+          {starred ? IN_FAVORITES : ADD_TO_FAVORITES}
         </button>
 
         <textarea

@@ -164,7 +164,7 @@ describe("Composer", () => {
   });
 });
 
-describe("starring on the way in", () => {
+describe("favouriting on the way in", () => {
   beforeEach(() => {
     addToHall.mockReset().mockResolvedValue({ added: true, full: false });
   });
@@ -186,7 +186,7 @@ describe("starring on the way in", () => {
 
   it("stars what you logged when the star is on", async () => {
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Log" }));
     await waitFor(() => expect(addToHall).toHaveBeenCalled());
   });
@@ -195,18 +195,84 @@ describe("starring on the way in", () => {
     // The database refuses to keep something you have not got to yet in a
     // hall of things you loved, so the star simply does not apply here.
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
     await waitFor(() => expect(saveToWatchlist).toHaveBeenCalled());
     expect(addToHall).not.toHaveBeenCalled();
   });
 
-  it("says so when the profile is already full, without losing the log", async () => {
+  it("says so when Favorites is already full, without losing the log", async () => {
     addToHall.mockResolvedValue({ added: false, full: true });
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Log" }));
 
-    expect(await screen.findByText(/already holds twelve/)).toBeDefined();
+    expect(await screen.findByText(/Favorites is full/i)).toBeDefined();
+  });
+});
+
+describe("the Favorites prompt the top tier earns", () => {
+  beforeEach(() => {
+    addToHall.mockResolvedValue({ added: true, full: false });
+  });
+
+  it("asks only after the strongest answer", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Worth It" }));
+    // Worth It is not a claim about who you are, so it earns no question.
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    expect(screen.getByText("One of your Favorites?")).toBeDefined();
+  });
+
+  it("stars it when the prompt is accepted, and writes that on log", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    // Two controls say this; the prompt's is the one inside the prompt.
+    fireEvent.click(screen.getAllByRole("button", { name: "Add to Favorites" })[0]);
+
+    // Answering it puts the question away and lights the standing control.
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+    expect(screen.getByRole("button", { name: "In Favorites" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    await waitFor(() => expect(addToHall).toHaveBeenCalled());
+  });
+
+  it("writes nothing when the prompt is declined", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not this one" }));
+
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+    // Declining is not the same as being asked again on the next render, and
+    // it is not the same as starring. The control below stays available.
+    expect(screen.getByRole("button", { name: "Add to Favorites" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    expect(addToHall).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again once the thing is already a favourite", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    // Starred first, rated second — the prompt would be redundant.
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
   });
 });

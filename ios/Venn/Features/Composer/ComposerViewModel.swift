@@ -47,6 +47,30 @@ final class ComposerViewModel {
     var caption = ""
     /// Whether to publish the log as a visible feed post (default on).
     var postToFeed = true
+    /// Whether this is one of the twelve that represent you.
+    ///
+    /// Separate from `ratingChoice`: the top tier is "I would not miss
+    /// this" and Favorites is "this is me", and collapsing them would make
+    /// the cap meaningless. Written after the log lands, not with it.
+    var starred = false
+    /// Whether the Favorites nudge has been waved off for this composition.
+    ///
+    /// Its own flag rather than reusing `starred`, so "no" hides the
+    /// question without also meaning "never" — the control below the
+    /// question stays available either way.
+    var favoritesPromptDismissed = false
+    /// Said when the log landed but Favorites had no room left. The log is
+    /// still written; only the star was refused.
+    private(set) var favoritesFullMessage: String?
+
+    /// Whether to put the Favorites question on screen.
+    ///
+    /// Only the top tier earns it. A nudge and not a gate: the control
+    /// stays available whatever you answer, because something you merely
+    /// called Worth It can still be a favourite.
+    var showsFavoritesPrompt: Bool {
+        ratingChoice == .dontMiss && !starred && !favoritesPromptDismissed
+    }
 
     /// The catalog row the last successful submit wrote to, so the
     /// confirmation step can offer to add it to a list without looking it
@@ -105,6 +129,9 @@ final class ComposerViewModel {
         ratingChoice = nil
         caption = ""
         postToFeed = true
+        starred = false
+        favoritesPromptDismissed = false
+        favoritesFullMessage = nil
         submitState = .ready
         // A stale id here would offer to add the *previous* thing to a list.
         loggedMediaID = nil
@@ -151,6 +178,20 @@ final class ComposerViewModel {
                 caption: sanitizedCaption
             )
             loggedMediaID = post.mediaID
+            // After the log, not with it: a free slot has to be found and
+            // the shelf can be full, which is a thing to say rather than a
+            // thing to fail the log over. Saved rows are refused by the
+            // database, so only a log goes through.
+            if starred, action != .saved {
+                let placed = try await service.addToFavorites(
+                    authorID: authorID,
+                    mediaID: post.mediaID,
+                    action: action
+                )
+                if placed.full {
+                    favoritesFullMessage = "Logged, but \(FavoritesShelf.full.lowercased())."
+                }
+            }
             submitState = .submitted
         } catch let error as AppError {
             submitState = .error(LoadErrorReason(error))

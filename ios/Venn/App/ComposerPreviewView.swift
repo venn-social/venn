@@ -76,6 +76,14 @@ import SwiftUI
             UUID()
         }
 
+        func addToFavorites(
+            authorID _: UUID,
+            mediaID _: UUID,
+            action _: PostAction
+        ) async throws -> FavoritePlacement {
+            FavoritePlacement(added: true, full: false)
+        }
+
         func log(
             candidate: MediaCandidate,
             authorID: UUID,

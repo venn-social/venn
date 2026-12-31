@@ -117,6 +117,11 @@ enum PostsSchema {
         let rating: Double?
         let caption: String?
         let createdAt: Date
+        /// Added by hand by `20260815120000_hall_of_fame.sql`. Decoded
+        /// leniently for the same reason as `FollowsSchema.Row.status`: a
+        /// query that did not ask for the column should leave something off a
+        /// shelf, not fail to decode the row.
+        let hallPosition: Int?
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -126,6 +131,19 @@ enum PostsSchema {
             case rating
             case caption
             case createdAt = "created_at"
+            case hallPosition = "hall_position"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(UUID.self, forKey: .id)
+            authorId = try container.decode(UUID.self, forKey: .authorId)
+            mediaId = try container.decode(UUID.self, forKey: .mediaId)
+            action = try container.decode(String.self, forKey: .action)
+            rating = try container.decodeIfPresent(Double.self, forKey: .rating)
+            caption = try container.decodeIfPresent(String.self, forKey: .caption)
+            createdAt = try container.decode(Date.self, forKey: .createdAt)
+            hallPosition = try container.decodeIfPresent(Int.self, forKey: .hallPosition)
         }
     }
 }

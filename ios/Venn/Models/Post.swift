@@ -12,6 +12,9 @@ struct Post: Identifiable, Equatable, Hashable {
     let rating: Double?
     let caption: String?
     let createdAt: Date
+    /// Where this sits in Favorites, or nil if it is not one. See
+    /// ``FavoritesShelf``.
+    var hallPosition: Int?
 }
 
 /// The verb attached to a post. Mirrors `public.post_action`.
@@ -36,6 +39,7 @@ extension Post {
         rating = row.rating
         caption = row.caption
         createdAt = row.createdAt
+        hallPosition = row.hallPosition
     }
 }
 
