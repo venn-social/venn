@@ -16,7 +16,11 @@ struct ProfileShelfTests {
     @Test
     func titlesAreUserFacing() {
         #expect(ProfileShelf.collection.title == "Collection")
-        #expect(ProfileShelf.watchlist.title == "Watchlist")
+        // Deliberately not the literal: ``SavedShelfTests`` already pins the
+        // word, and pinning it twice is what left this test asserting
+        // "Watchlist" for a shelf that had been renamed. What matters here
+        // is that the shelf takes its name from ``SavedShelf`` at all.
+        #expect(ProfileShelf.watchlist.title == SavedShelf.name)
     }
 
     @Test

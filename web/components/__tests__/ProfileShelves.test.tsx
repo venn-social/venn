@@ -292,3 +292,100 @@ describe("reordering from the menu", () => {
     expect(screen.queryByText("Tap where it should go")).toBeNull();
   });
 });
+
+describe("ProfileShelves arrangements", () => {
+  /** Two years of logs, two decades of releases, one rating between them. */
+  function mixed(): LibraryItem[] {
+    return [
+      {
+        ...item("1", "The Bear", "show"),
+        rating: 5,
+        action: "rated",
+        createdAt: new Date("2026-02-01T10:00:00Z"),
+        media: { ...item("1", "The Bear", "show").media, year: 2022 }
+      },
+      {
+        ...item("2", "Amadeus", "movie"),
+        createdAt: new Date("2025-06-01T10:00:00Z"),
+        media: { ...item("2", "Amadeus", "movie").media, year: 1984 }
+      }
+    ];
+  }
+
+  it("leaves the wall uncut until an arrangement is chosen", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} {...copy} />);
+
+    // Covers are there, headings are not: "Recent" is one unlabelled run.
+    expect(screen.getByText("The Bear")).toBeDefined();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+
+  it("cuts the wall into years when arranged by date logged", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} {...copy} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /arranged by/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Date logged" }));
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
+      "2026",
+      "2025"
+    ]);
+    // Still the same wall — grouping, not filtering.
+    expect(screen.getByText("The Bear")).toBeDefined();
+    expect(screen.getByText("Amadeus")).toBeDefined();
+  });
+
+  it("cuts by rating, with the unrated behind the opinions", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} {...copy} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /arranged by/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Rating" }));
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
+      "Loved",
+      "Unrated"
+    ]);
+  });
+
+  it("files titles under the letter they sort by, not the article", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} {...copy} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /arranged by/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Title" }));
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
+      "A",
+      "B"
+    ]);
+  });
+
+  it("drops the reorder control once the wall is rearranged", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} canEdit {...copy} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Options for The Bear" }));
+    expect(screen.getByRole("menuitem", { name: "Reorder" })).toBeDefined();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: /arranged by/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Title" }));
+
+    // Positions written against a sorted view would mean nothing on screen.
+    fireEvent.click(screen.getByRole("button", { name: "Options for The Bear" }));
+    expect(screen.queryByRole("menuitem", { name: "Reorder" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeDefined();
+  });
+
+  it("falls back to the shelf's own order when a filter takes the arrangement away", () => {
+    render(<ProfileShelves collection={mixed()} watchlist={[]} {...copy} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /arranged by/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Rating" }));
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+
+    // One show, which is rated — so "Rating" can no longer tell anything
+    // apart, and the whole control goes with it.
+    fireEvent.click(screen.getByRole("tab", { name: "Shows" }));
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(screen.queryByRole("button", { name: /arranged by/i })).toBeNull();
+  });
+});

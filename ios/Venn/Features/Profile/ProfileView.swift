@@ -14,6 +14,11 @@ struct ProfileView: View {
     @State private var editViewModel: ProfileEditViewModel?
     @State private var shelf: ProfileShelf = .collection
     @State private var kindFilter: MediaKind?
+    /// How the wall is cut. Read through `arrangement(for:)` rather than
+    /// used directly: narrowing to one kind can take the chosen
+    /// arrangement away, and falling back beats showing a heading for a cut
+    /// that no longer separates anything.
+    @State private var chosenArrangement: LibraryArrangement = .recent
     /// The item whose rating is being edited, if any.
     @State private var editingItem: LibraryItem?
     @State private var libraryDestination: LibraryDestination?
@@ -179,17 +184,32 @@ struct ProfileView: View {
             "Nothing of that type here yet."
         }
 
+        let arrangements = LibraryArrangement.available(for: shown)
+        let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
+
         return VStack(spacing: Theme.Spacing.sm) {
-            MediaKindFilter(
-                selection: $kindFilter,
-                available: Set(all.map(\.media.kind))
-            )
+            // One row: what is shown on the left, how it is laid out on the
+            // right. The kind filter hides itself when a shelf holds a
+            // single kind, so the glyph keeps its own box to stay put.
+            HStack(spacing: Theme.Spacing.sm) {
+                MediaKindFilter(
+                    selection: $kindFilter,
+                    available: Set(all.map(\.media.kind))
+                )
+                Spacer(minLength: 0)
+                LibraryArrangementMenu(
+                    selection: $chosenArrangement,
+                    available: arrangements
+                )
+                .padding(.trailing, Theme.Spacing.lg)
+            }
             ProfileShelfGallery(
                 items: shown,
                 emptyMessage: emptyMessage,
-                // Reordering is only coherent over the whole shelf —
-                // dragging inside a filtered view would write positions
-                // that ignore everything hidden.
+                arrangement: arrangement,
+                // Reordering is only coherent over the whole shelf in its
+                // own order — dragging inside a filtered or re-sorted view
+                // would write positions that describe nothing on screen.
                 canEdit: kindFilter == nil,
                 onEdit: { editingItem = $0 },
                 onRemove: { item in Task { await removeFromLibrary(item) } },

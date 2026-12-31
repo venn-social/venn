@@ -5,6 +5,9 @@ import SwiftUI
 /// `NavigationStack` when the user taps a pill inside `LibraryCategoryCard`.
 struct LibraryListView: View {
     @State var viewModel: LibraryViewModel
+    /// How the list is cut. Same control, same groupings and same fallback
+    /// as the wall on the profile itself — see ``LibraryArrangement``.
+    @State private var chosenArrangement: LibraryArrangement = .recent
 
     var body: some View {
         Screen {
@@ -15,30 +18,21 @@ struct LibraryListView: View {
                 if items.isEmpty {
                     emptyView
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: Theme.Spacing.sm) {
-                            ForEach(items) { item in
-                                NavigationLink(value: item.media) {
-                                    LibraryItemRow(item: item)
-                                }
-                                .buttonStyle(.plain)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        Task { await viewModel.remove(item: item) }
-                                    } label: {
-                                        Label("Remove", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.vertical, Theme.Spacing.lg)
-                        .padding(.bottom, Theme.Spacing.xxxl)
-                    }
-                    .scrollContentBackground(.hidden)
+                    list(of: items)
                 }
             case let .error(reason):
                 ErrorStateView(reason: reason, unknownTitle: "Couldn't load library") {
                     Task { await viewModel.load() }
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if case let .loaded(items) = viewModel.state {
+                    LibraryArrangementMenu(
+                        selection: $chosenArrangement,
+                        available: LibraryArrangement.available(for: items)
+                    )
                 }
             }
         }
@@ -50,6 +44,62 @@ struct LibraryListView: View {
         // The Profile stack this is pushed onto already registers a
         // `Media` destination; declaring a second one is ignored.
         .task { await viewModel.load() }
+    }
+
+    /// The list, cut into the chosen sections.
+    ///
+    /// Falls back to the shelf's own order when the chosen arrangement
+    /// cannot separate anything here — a heading over a single undivided
+    /// list reads as the feature being broken rather than inapplicable.
+    private func list(of items: [LibraryItem]) -> some View {
+        let arrangements = LibraryArrangement.available(for: items)
+        let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
+
+        return ScrollView {
+            LazyVStack(spacing: Theme.Spacing.sm, pinnedViews: [.sectionHeaders]) {
+                ForEach(arrangement.sections(of: items)) { section in
+                    Section {
+                        ForEach(section.items) { item in
+                            row(for: item)
+                        }
+                    } header: {
+                        sectionHeader(section.title)
+                    }
+                }
+            }
+            .padding(.vertical, Theme.Spacing.lg)
+            .padding(.bottom, Theme.Spacing.xxxl)
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    private func row(for item: LibraryItem) -> some View {
+        NavigationLink(value: item.media) {
+            LibraryItemRow(item: item)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                Task { await viewModel.remove(item: item) }
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sectionHeader(_ title: String) -> some View {
+        if !title.isEmpty {
+            Text(verbatim: title.uppercased())
+                .font(Theme.Font.caption.weight(.semibold))
+                .kerning(0.6)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Spacing.lg)
+                .padding(.vertical, Theme.Spacing.xs)
+                .background(.bar)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     private var emptyView: some View {
@@ -73,8 +123,8 @@ private struct LibraryItemRow: View {
             MediaCoverThumb(kind: item.media.kind, coverURL: item.media.coverURL)
             details
             Spacer()
-            if let rating = item.post.rating {
-                ratingBadge(rating)
+            if let choice = ComposerViewModel.RatingChoice(rating: item.post.rating) {
+                ratingBadge(choice)
             }
         }
         .padding(Theme.Spacing.md)
@@ -118,17 +168,22 @@ private struct LibraryItemRow: View {
         }
     }
 
-    private func ratingBadge(_ rating: Double) -> some View {
-        let label = switch rating {
-        case 5...: "Love"
-        case 3...: "Like"
-        default: "Meh"
+    /// The sentiment, in the words it was given as.
+    ///
+    /// This row had its own third vocabulary — "Love", "Like", "Meh" —
+    /// re-derived from the number, so the same rating read as "Meh" here,
+    /// "Disliked" on the profile wall and a thumb-down glyph in the feed.
+    /// ``SentimentMark`` is the one mapping now; this only puts a capsule
+    /// round it.
+    private func ratingBadge(_ choice: ComposerViewModel.RatingChoice) -> some View {
+        HStack(spacing: Theme.Spacing.xxs) {
+            SentimentMark(choice: choice, size: 11)
+            Text(verbatim: SentimentMark.label(for: choice))
+                .font(Theme.Font.caption.weight(.semibold))
+                .foregroundStyle(Theme.Color.textPrimary)
         }
-        return Text(verbatim: label)
-            .font(Theme.Font.caption.weight(.semibold))
-            .foregroundStyle(Theme.Color.textPrimary)
-            .padding(.horizontal, Theme.Spacing.sm)
-            .padding(.vertical, Theme.Spacing.xs)
-            .vennGlass(.regular, in: .capsule)
+        .padding(.horizontal, Theme.Spacing.sm)
+        .padding(.vertical, Theme.Spacing.xs)
+        .vennGlass(.regular, in: .capsule)
     }
 }
