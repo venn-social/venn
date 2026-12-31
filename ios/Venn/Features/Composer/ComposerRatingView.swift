@@ -26,7 +26,6 @@ struct ComposerRatingView: View {
                     }
                     favoritesToggle
                     captionSection
-                    feedToggle
                     Spacer(minLength: Theme.Spacing.xl)
                 }
                 .padding(Theme.Spacing.lg)
@@ -177,24 +176,6 @@ struct ComposerRatingView: View {
             .padding(Theme.Spacing.md)
             .background(Theme.Color.surfaceStrong, in: .rect(cornerRadius: Theme.Radius.sm))
         }
-    }
-
-    // MARK: - Post to feed toggle
-
-    private var feedToggle: some View {
-        Toggle(isOn: $viewModel.postToFeed) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text("Post to feed?")
-                    .font(Theme.Font.body.weight(.medium))
-                    .foregroundStyle(Theme.Color.textPrimary)
-                Text("Share this with your followers")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.Color.textSecondary)
-            }
-        }
-        .tint(Theme.Color.accent)
-        .padding(Theme.Spacing.md)
-        .background(Theme.Color.surface, in: .rect(cornerRadius: Theme.Radius.md))
     }
 
     // MARK: - Buttons
