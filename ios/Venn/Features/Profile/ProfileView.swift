@@ -28,6 +28,10 @@ struct ProfileView: View {
     @State private var libraryDestination: LibraryDestination?
     @State private var followListDestination: FollowListDestination?
     @State private var showFollowRequests = false
+    /// The Lists screen, opened from the strip under the header. Presented
+    /// here rather than through `MainView`'s side menu so the profile owns
+    /// the one place lists are now visible from.
+    @State private var showLists = false
     /// Why the last edit did not land. The sheet stays open behind it, so
     /// nothing typed is lost to a failed write.
     @State private var editError: String?
@@ -77,6 +81,7 @@ struct ProfileView: View {
                         Text(editError ?? "")
                     }
                 }
+                .sheet(isPresented: $showLists) { ListsView() }
                 .navigationDestination(isPresented: $showFollowRequests) {
                     if case let .loaded(snapshot) = viewModel?.state {
                         FollowRequestsView(viewModel: FollowRequestsViewModel(
@@ -128,6 +133,12 @@ struct ProfileView: View {
                         onTapAvatar: { presentEditSheet() }
                     )
                     actionButtons
+                    ProfileListsStrip(
+                        ownerID: profile.id,
+                        service: ListService(client: clientProvider.client)
+                    ) {
+                        showLists = true
+                    }
                     HStack {
                         ShelfTabs(
                             selection: Binding(
