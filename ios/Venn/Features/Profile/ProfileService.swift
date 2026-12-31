@@ -300,6 +300,10 @@ private struct LibraryItemRow: Decodable {
     let rating: Double?
     let caption: String?
     let createdAt: Date
+    /// So the collection wall can badge its favourites with a star without a
+    /// second query. Mirrors web carrying `hallPosition` on every
+    /// `LibraryItem` rather than only on the Favorites shelf.
+    let hallPosition: Int?
     let media: MediaSchema.Row
 
     enum CodingKeys: String, CodingKey {
@@ -307,10 +311,11 @@ private struct LibraryItemRow: Decodable {
         case authorId = "author_id"
         case mediaId = "media_id"
         case createdAt = "created_at"
+        case hallPosition = "hall_position"
     }
 
     static let selectClause =
-        "id, author_id, media_id, action, rating, caption, created_at, " +
+        "id, author_id, media_id, action, rating, caption, created_at, hall_position, " +
         "media!inner(id, kind, title, year, primary_creator, cover_url, external_id, external_source, created_at)"
 }
 
@@ -326,7 +331,8 @@ private extension LibraryItem {
             action: action,
             rating: row.rating,
             caption: row.caption,
-            createdAt: row.createdAt
+            createdAt: row.createdAt,
+            hallPosition: row.hallPosition
         )
         self.media = media
     }

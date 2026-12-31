@@ -18,6 +18,15 @@ export interface LibraryItem {
   /** The note, so the editor can open on what is actually stored. */
   caption: string | null;
   createdAt: Date;
+  /**
+   * Where this sits in Favorites, or null if it is not one.
+   *
+   * Carried on every library item, not just the Favorites shelf, because the
+   * collection wall badges its favourites with a star — you asked which ones
+   * you had marked, and the answer has to be visible on the wall itself
+   * rather than only on a separate tab.
+   */
+  hallPosition: number | null;
   media: Media;
 }
 
@@ -27,6 +36,13 @@ export interface LibraryItemRow {
   rating: number | null;
   caption: string | null;
   created_at: string;
+  /**
+   * Optional on the wire, required on the item. Every select asks for it, but
+   * a row built by hand or returned by an older cached query will not have
+   * it — and a missing favourite badge is the right failure there, not a
+   * crash. `toLibraryItem` coalesces it.
+   */
+  hall_position?: number | null;
   media: MediaRow;
 }
 
@@ -45,6 +61,7 @@ export function toLibraryItem(row: LibraryItemRow): LibraryItem | null {
     rating: row.rating,
     caption: row.caption,
     createdAt: new Date(row.created_at),
+    hallPosition: row.hall_position ?? null,
     media
   };
 }
@@ -66,7 +83,7 @@ async function libraryItems(
 ): Promise<LibraryItem[]> {
   let query = client
     .from("posts")
-    .select("id, action, rating, caption, created_at, media!inner(*)")
+    .select("id, action, rating, caption, created_at, hall_position, media!inner(*)")
     .eq("author_id", userId)
     .in("action", actions as PostAction[]);
 

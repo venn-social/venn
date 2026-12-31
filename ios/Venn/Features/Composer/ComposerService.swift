@@ -44,6 +44,27 @@ protocol ComposerServicing: Sendable {
     ///
     /// Returns the media row's id so callers can carry on with lists.
     func save(candidate: MediaCandidate, authorID: UUID) async throws -> UUID
+
+    /// Put something the composer just logged into Favorites.
+    ///
+    /// A second write rather than a column on ``log``: a free slot has to be
+    /// found, and the shelf can be full — which is a thing to say rather than
+    /// a thing to fail the log over. Matches web, where the composer calls
+    /// `addToHall` after the post lands.
+    ///
+    /// Here rather than as a second dependency on `ComposerViewModel` so
+    /// every caller that builds a composer keeps working, and so the hall's
+    /// slot arithmetic stays in ``FavoritesService`` and is not written
+    /// twice. Views still never touch a service (rule 10).
+    ///
+    /// `action` is the one ``log`` just wrote, passed in rather than read
+    /// back: the read would be a second round trip for a fact the caller
+    /// already knows, and it could land before the post it is asking about.
+    func addToFavorites(
+        authorID: UUID,
+        mediaID: UUID,
+        action: PostAction
+    ) async throws -> FavoritePlacement
 }
 
 /// Production implementation. Holds the three external search services and
@@ -141,6 +162,24 @@ struct ComposerService: ComposerServicing {
         } catch {
             throw AppError.from(error)
         }
+    }
+
+    /// Delegates to ``FavoritesService``, which owns the slot arithmetic and
+    /// the `reorder_hall` RPC.
+    ///
+    /// The standing is built from the action just written rather than
+    /// fetched, which is what tells `add` whether a rating already on the
+    /// row should be left alone.
+    func addToFavorites(
+        authorID: UUID,
+        mediaID: UUID,
+        action: PostAction
+    ) async throws -> FavoritePlacement {
+        try await FavoritesService(client: client).add(
+            authorID: authorID,
+            mediaID: mediaID,
+            standing: MediaStanding(postID: nil, action: action, hallPosition: nil)
+        )
     }
 
     // MARK: - Private helpers

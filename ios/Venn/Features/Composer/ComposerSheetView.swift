@@ -57,6 +57,16 @@ struct ComposerSheetView: View {
                             .font(Theme.Font.callout)
                             .foregroundStyle(Theme.Color.textSecondary)
                     }
+                    // Shown here rather than as an error, because the log
+                    // did land — only the star was refused. Failing the
+                    // whole submit over a full shelf would throw away the
+                    // rating and the note with it.
+                    if let message = viewModel.favoritesFullMessage {
+                        Text(message)
+                            .font(Theme.Font.footnote)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                            .padding(.top, Theme.Spacing.xs)
+                    }
                 }
 
                 // Absent for a hand-typed row, and while the id is still
@@ -229,6 +239,10 @@ private struct RatingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                     ratingSection
+                    if viewModel.showsFavoritesPrompt {
+                        favoritesPrompt
+                    }
+                    favoritesToggle
                     captionSection
                     feedToggle
                     Spacer(minLength: Theme.Spacing.xl)
@@ -276,6 +290,66 @@ private struct RatingView: View {
     /// tiles carry their own, and those are Buttons.
     private var ratingSection: some View {
         RecommendationPicker(value: $viewModel.ratingChoice)
+    }
+
+    // MARK: - Favorites
+
+    /// The question the top tier earns.
+    ///
+    /// "I would not miss this" and "this is me" are not the same claim —
+    /// forty posts already sit at the top tier against twelve slots — so the
+    /// top tier asks rather than assumes. A nudge and not a gate: the
+    /// control below stays available whatever you answer, and nothing is
+    /// written either way until Finish.
+    private var favoritesPrompt: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text(FavoritesShelf.prompt)
+                .font(Theme.Font.callout.weight(.semibold))
+                .foregroundStyle(Theme.Color.textPrimary)
+            HStack(spacing: Theme.Spacing.md) {
+                Button {
+                    viewModel.starred = true
+                } label: {
+                    Label(FavoritesShelf.add, systemImage: "star.fill")
+                        .font(Theme.Font.footnote.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Color.accent)
+                .accessibilityIdentifier("favorites_prompt_accept")
+
+                Button(FavoritesShelf.declinePrompt) {
+                    viewModel.favoritesPromptDismissed = true
+                }
+                .font(Theme.Font.footnote.weight(.semibold))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("favorites_prompt_decline")
+            }
+        }
+        .padding(Theme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Color.accent.opacity(0.08), in: .rect(cornerRadius: Theme.Radius.md))
+    }
+
+    /// Favoriting, in words rather than a bare glyph.
+    ///
+    /// On web this started life in the rating row, the same pill at the same
+    /// size as the rating chips, and people asked what the star meant — it
+    /// read as a fourth way to rate. Its own row, and it says what it does.
+    private var favoritesToggle: some View {
+        Button {
+            viewModel.starred.toggle()
+        } label: {
+            Label(
+                viewModel.starred ? FavoritesShelf.inShelf : FavoritesShelf.add,
+                systemImage: viewModel.starred ? "star.fill" : "star"
+            )
+            .font(Theme.Font.footnote.weight(.semibold))
+        }
+        .buttonStyle(.bordered)
+        .tint(viewModel.starred ? Theme.Color.accent : Theme.Color.textSecondary)
+        .accessibilityIdentifier("favorites_toggle")
+        .accessibilityAddTraits(viewModel.starred ? .isSelected : [])
     }
 
     // MARK: - Caption
@@ -392,5 +466,13 @@ private final class PreviewComposerService: ComposerServicing, @unchecked Sendab
     ) async throws -> Post {
         try await Task.sleep(for: .seconds(60))
         throw AppError.unknown(message: "preview")
+    }
+
+    func addToFavorites(
+        authorID _: UUID,
+        mediaID _: UUID,
+        action _: PostAction
+    ) async throws -> FavoritePlacement {
+        FavoritePlacement(added: true, full: false)
     }
 }

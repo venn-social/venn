@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Profile tab. Loads the signed-in user's profile from Supabase and renders
-/// the identity header, follow counts, primary actions, and a Collection /
-/// Watchlist cover gallery. Tapping a shelf opens the full, editable
-/// `LibraryListView`. Share is wired in a later pass.
+/// the identity header, follow counts, primary actions, and a Favorites /
+/// Collection / Up Next cover gallery. Tapping "See all" opens the full,
+/// editable `LibraryListView`. Share is wired in a later pass.
 struct ProfileView: View {
     @Environment(AuthState.self)
     private var authState
@@ -12,7 +12,11 @@ struct ProfileView: View {
 
     @State private var viewModel: ProfileViewModel?
     @State private var editViewModel: ProfileEditViewModel?
-    @State private var shelf: ProfileShelf = .collection
+    /// The tab you picked, if you picked one. Resolved through
+    /// ``ProfileSnapshot/startingShelf(preferring:)`` rather than stored
+    /// outright, so the profile can open on Favorites when there is one
+    /// without an effect writing state back on every load.
+    @State private var chosenShelf: ProfileShelf?
     @State private var kindFilter: MediaKind?
     /// How the wall is cut. Read through `arrangement(for:)` rather than
     /// used directly: narrowing to one kind can take the chosen
@@ -104,6 +108,7 @@ struct ProfileView: View {
 
     private func loadedView(_ snapshot: ProfileSnapshot) -> some View {
         let profile = snapshot.profile
+        let shelf = snapshot.startingShelf(preferring: chosenShelf)
         return Screen {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
@@ -124,11 +129,17 @@ struct ProfileView: View {
                     )
                     actionButtons
                     HStack {
-                        ShelfTabs(selection: $shelf)
+                        ShelfTabs(
+                            selection: Binding(
+                                get: { shelf },
+                                set: { chosenShelf = $0 }
+                            ),
+                            shelves: snapshot.shelves
+                        )
                         Spacer(minLength: Theme.Spacing.md)
-                        seeAllButton(snapshot)
+                        seeAllButton(snapshot, shelf: shelf)
                     }
-                    shelfGallery(snapshot)
+                    shelfGallery(snapshot, shelf: shelf)
                 }
                 .padding(.top, Theme.Spacing.sm)
                 .padding(.bottom, Theme.Spacing.xxxl)
@@ -173,13 +184,11 @@ struct ProfileView: View {
         PrimaryButton(title: "Add") {}
     }
 
-    private func shelfGallery(_ snapshot: ProfileSnapshot) -> some View {
-        let all = shelf == .collection ? snapshot.collection : snapshot.watchlist
+    private func shelfGallery(_ snapshot: ProfileSnapshot, shelf: ProfileShelf) -> some View {
+        let all = snapshot.items(on: shelf)
         let shown = kindFilter.map { kind in all.filter { $0.media.kind == kind } } ?? all
         let emptyMessage: LocalizedStringKey = if all.isEmpty {
-            shelf == .collection
-                ? "Nothing in your collection yet."
-                : LocalizedStringKey(SavedShelf.emptyMessage)
+            LocalizedStringKey(shelf.emptyMessage(mine: true))
         } else {
             "Nothing of that type here yet."
         }
@@ -212,18 +221,19 @@ struct ProfileView: View {
                 // would write positions that describe nothing on screen.
                 canEdit: kindFilter == nil,
                 onEdit: { editingItem = $0 },
-                onRemove: { item in Task { await removeFromLibrary(item) } },
-                onReorder: { order in Task { await reorderShelf(order) } }
+                onRemove: { item in Task { await remove(item, from: shelf) } },
+                onReorder: { order in Task { await reorder(order, on: shelf, in: shown) } }
             )
         }
     }
 
     /// Covers themselves now open the title, so the editable list needs its
-    /// own way in. Only shown when the shelf has something on it.
+    /// own way in. Only shown when the shelf has something on it — and never
+    /// for Favorites, which is capped at twelve and therefore already shown
+    /// in full, with nothing a "see all" could reveal.
     @ViewBuilder
-    private func seeAllButton(_ snapshot: ProfileSnapshot) -> some View {
-        let items = shelf == .collection ? snapshot.collection : snapshot.watchlist
-        if !items.isEmpty {
+    private func seeAllButton(_ snapshot: ProfileSnapshot, shelf: ProfileShelf) -> some View {
+        if shelf != .favorites, !snapshot.items(on: shelf).isEmpty {
             Button("See all") {
                 libraryDestination = LibraryDestination(
                     userID: snapshot.profile.id,
@@ -252,13 +262,33 @@ struct ProfileView: View {
         )
     }
 
-    private func removeFromLibrary(_ item: LibraryItem) async {
+    /// Remove takes something off the shelf you are looking at.
+    ///
+    /// Favorites is a column on a post, not a shelf of its own, so removing
+    /// from it clears the star and leaves the log alone — deleting the post
+    /// would silently take the title out of your collection too, which is
+    /// not what unstarring means.
+    private func remove(_ item: LibraryItem, from shelf: ProfileShelf) async {
+        if shelf == .favorites {
+            await viewModel?.removeFavorite(item)
+            return
+        }
         let service = ProfileService(client: clientProvider.client)
         try? await service.removeFromLibrary(postID: item.id)
         await viewModel?.load()
     }
 
-    private func reorderShelf(_ order: [UUID]) async {
+    /// Write a new order for the shelf you are looking at.
+    ///
+    /// Favorites is ordered by its own column through its own RPC. Sending
+    /// a Favorites order to `reorderLibrary` would write the shelves'
+    /// column instead, which on screen reads as the drag being rejected.
+    private func reorder(_ order: [UUID], on shelf: ProfileShelf, in shown: [LibraryItem]) async {
+        if shelf == .favorites {
+            let byID = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, $0) })
+            await viewModel?.reorderFavorites(order.compactMap { byID[$0] })
+            return
+        }
         let service = ProfileService(client: clientProvider.client)
         try? await service.reorderLibrary(postIDs: order)
         await viewModel?.load()
@@ -305,7 +335,8 @@ struct ProfileView: View {
         if viewModel == nil, case let .signedIn(session) = authState.status {
             let viewModel = ProfileViewModel(
                 userID: session.user.id,
-                service: ProfileService(client: clientProvider.client)
+                service: ProfileService(client: clientProvider.client),
+                favoritesService: FavoritesService(client: clientProvider.client)
             )
             self.viewModel = viewModel
             await viewModel.load()

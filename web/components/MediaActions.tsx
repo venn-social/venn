@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookmarkIcon, CheckIcon, StarIcon } from "@/components/Icon";
+import { ADD_TO_FAVORITES, IN_FAVORITES } from "@/lib/favoritesShelf";
 import { addToHall, removeFromHall, type MediaStanding } from "@/lib/hallOfFame";
 import { logFromFeed, removeFromLibrary, saveToWatchlist } from "@/lib/library";
 import type { MediaKind } from "@/lib/media";
@@ -33,7 +34,7 @@ type Slot = "log" | "watchlist" | "profile";
  * something and be meaning to. Moving between them asks first, because it
  * throws away the other state, and moving to the watchlist also drops the
  * title out of your profile (the database refuses to keep an unwatched
- * thing in a hall of things you loved). The profile is additive on top of a
+ * thing in your Favorites). Favorites is additive on top of a
  * log, so putting something there when it is already logged asks nothing.
  */
 export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: MediaActionsProps) {
@@ -132,7 +133,7 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           <BookmarkIcon size={18} filled={onWatchlist} />
         </Control>
         <Control
-          label={inProfile ? "On your profile" : "Add to your profile"}
+          label={inProfile ? IN_FAVORITES : ADD_TO_FAVORITES}
           active={inProfile}
           disabled={busy}
           onClick={() => press("profile")}

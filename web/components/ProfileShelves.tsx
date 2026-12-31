@@ -12,7 +12,8 @@ import {
   availableArrangements,
   type LibraryArrangement
 } from "@/lib/libraryArrangement";
-import { reorderHall } from "@/lib/hallOfFame";
+import { FAVORITES } from "@/lib/favoritesShelf";
+import { removeFromHall, reorderHall } from "@/lib/hallOfFame";
 import {
   CaptionTooLongError,
   movedLibraryOrder,
@@ -47,6 +48,12 @@ interface ProfileShelvesProps {
   emptyWatchlist: string;
   /** Only your own shelves get the remove control. */
   canEdit?: boolean;
+  /**
+   * Whose shelves these are. Only needed to take something out of
+   * Favorites, which is a column on a post rather than a shelf of its own
+   * and so is cleared by (author, media) rather than deleted by id.
+   */
+  ownerId?: string;
 }
 
 const COLLECTION_TABS: { shelf: Shelf; label: string }[] = [
@@ -69,12 +76,13 @@ export function ProfileShelves({
   watchlist,
   emptyCollection,
   emptyWatchlist,
-  canEdit = false
+  canEdit = false,
+  ownerId
 }: ProfileShelvesProps) {
   const router = useRouter();
   const tabs =
     hall.length > 0
-      ? [{ shelf: "hall" as Shelf, label: "Starred" }, ...COLLECTION_TABS]
+      ? [{ shelf: "hall" as Shelf, label: FAVORITES }, ...COLLECTION_TABS]
       : COLLECTION_TABS;
   // Starts on the hall when there is one. Read once rather than synced: if
   // the last star is removed while you are looking at it, falling back is
@@ -176,10 +184,23 @@ export function ProfileShelves({
     }
   }
 
+  /**
+   * Take something off the shelf you are looking at.
+   *
+   * On Favorites that means clearing the star and leaving the log alone.
+   * Deleting the post would also take the title out of your collection,
+   * which is not what unstarring means — and it is unrecoverable, because
+   * the rating and the note go with it.
+   */
   async function handleRemove(item: LibraryItem) {
     setBusyId(item.id);
     try {
-      await removeFromLibrary(createClient(), item.id);
+      const client = createClient();
+      if (shelf === "hall" && ownerId) {
+        await removeFromHall(client, { authorId: ownerId, mediaId: item.media.id });
+      } else {
+        await removeFromLibrary(client, item.id);
+      }
       router.refresh();
     } catch {
       // The cover stays put. RLS refuses a delete that isn't the author's,

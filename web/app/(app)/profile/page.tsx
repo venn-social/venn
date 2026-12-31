@@ -75,6 +75,7 @@ export default async function ProfilePage() {
         emptyCollection="Nothing in your collection yet."
         emptyWatchlist="Nothing in Up Next yet."
         canEdit
+        ownerId={user.id}
       />
     </main>
   );
