@@ -19,7 +19,7 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4 py-8">
+    <main className="w-full mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4 py-8">
       <OnboardingFlow userId={user.id} />
     </main>
   );
