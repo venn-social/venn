@@ -4,12 +4,28 @@
 # If any of these jobs fail, the PR cannot be merged.
 #
 # Jobs:
-#   - lint           : SwiftLint catches bugs and anti-patterns.
-#   - format-check   : SwiftFormat confirms every Swift file is formatted.
+#   - lint           : SwiftLint catches bugs and anti-patterns.      [linux]
+#   - format-check   : SwiftFormat confirms every Swift file is formatted. [linux]
 #   - prettier-check : Prettier confirms Markdown / JSON / YAML are formatted.
-#   - test           : XCTest runs unit + UI tests in the iOS simulator.
+#   - test           : XCTest runs unit + UI tests in the iOS simulator. [macOS]
 #
-# Runner: macos-latest (Apple Silicon, ships with current Xcode preinstalled).
+# Only `test` needs a Mac, and that is deliberate.
+#
+# This repo is private, so its macOS concurrency is tiny. On 2026-12-30, 33 of
+# 66 macOS job attempts — exactly half — finished with ZERO steps executed:
+# they never got a runner, and GitHub marks that `cancelled`, which the pull
+# request shows as a red X indistinguishable from a real failure.
+#
+# While `lint` and `format-check` also wanted Macs, they were competing for
+# the same scarce runners as `test` and crowding out the only job that can
+# actually catch a bug. The cost was not theoretical: two stale tests from the
+# "Up Next" rename rode onto `main` through three merges because `test` kept
+# being starved and the pull requests were merged past it.
+#
+# Neither linter needs macOS. Both ship statically linked Linux binaries
+# (verified: no PT_DYNAMIC, no interpreter, no shared libraries), at the exact
+# versions pinned here, and `.swiftlint.yml` declares no `analyzer_rules`, so
+# the rule set on Linux is identical to the one on macOS.
 # =============================================================================
 
 name: CI
@@ -37,16 +53,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  XCODEGEN_VERSION: 2.45.4
-  SWIFTLINT_VERSION: 0.63.2
-  SWIFTFORMAT_VERSION: 0.61.1
-  XCBEAUTIFY_VERSION: 3.2.1
+# No `env:` version block here on purpose. There used to be one, holding
+# SWIFTLINT_VERSION: 0.63.2 and SWIFTFORMAT_VERSION: 0.61.1 — numbers nothing
+# read, and both wrong: the real pins are 0.65.1 and 0.62.1 in
+# `.swiftlint-version` and `.swiftformat-version`, which the install steps
+# below `cat`. Two stale version numbers sitting in a file about version
+# pinning is a trap, not documentation. XcodeGen and xcbeautify had entries
+# too, and are in fact installed unpinned by `brew install`.
 
 jobs:
   lint:
     name: Lint
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # Pinned, not `brew install swiftlint`.
@@ -62,12 +80,26 @@ jobs:
       # The version lives in `.swiftlint-version` so `make lint` can check
       # itself against the same number. Upgrading is now a pull request that
       # cleans up its own fallout, rather than a Tuesday.
+      #
+      # `swiftlint-static`, not the `swiftlint` beside it in the same zip.
+      # The latter is dynamically linked against libcurl, libxml2 and
+      # libstdc++; the static one has no PT_DYNAMIC section at all, so it
+      # cannot break when the runner image changes a system library. That is
+      # the whole reason the version is pinned in the first place.
       - name: Install SwiftLint
         run: |
           version="$(cat .swiftlint-version)"
+          case "$(uname -m)" in
+            x86_64) asset=swiftlint_linux_amd64.zip ;;
+            aarch64 | arm64) asset=swiftlint_linux_arm64.zip ;;
+            *) echo "::error::No SwiftLint Linux build for $(uname -m)"; exit 1 ;;
+          esac
           curl -fsSL -o /tmp/swiftlint.zip \
-            "https://github.com/realm/SwiftLint/releases/download/${version}/portable_swiftlint.zip"
-          unzip -oq /tmp/swiftlint.zip -d /tmp/swiftlint
+            "https://github.com/realm/SwiftLint/releases/download/${version}/${asset}"
+          unzip -oq /tmp/swiftlint.zip -d /tmp/swiftlint-dist
+          mkdir -p /tmp/swiftlint
+          mv /tmp/swiftlint-dist/swiftlint-static /tmp/swiftlint/swiftlint
+          chmod +x /tmp/swiftlint/swiftlint
           echo "/tmp/swiftlint" >> "$GITHUB_PATH"
       - name: Confirm the pinned version is what runs
         run: |
@@ -82,7 +114,7 @@ jobs:
 
   format-check:
     name: Format check (Swift)
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # Pinned, not `brew install swiftformat`. Same reasoning as SwiftLint
@@ -94,9 +126,16 @@ jobs:
       - name: Install SwiftFormat
         run: |
           version="$(cat .swiftformat-version)"
+          case "$(uname -m)" in
+            x86_64) asset=swiftformat_linux.zip ;;
+            aarch64 | arm64) asset=swiftformat_linux_aarch64.zip ;;
+            *) echo "::error::No SwiftFormat Linux build for $(uname -m)"; exit 1 ;;
+          esac
           curl -fsSL -o /tmp/swiftformat.zip \
-            "https://github.com/nicklockwood/SwiftFormat/releases/download/${version}/swiftformat.zip"
-          unzip -oq /tmp/swiftformat.zip -d /tmp/swiftformat-bin
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/${version}/${asset}"
+          unzip -oq /tmp/swiftformat.zip -d /tmp/swiftformat-dist
+          mkdir -p /tmp/swiftformat-bin
+          mv /tmp/swiftformat-dist/swiftformat_linux* /tmp/swiftformat-bin/swiftformat
           chmod +x /tmp/swiftformat-bin/swiftformat
           echo "/tmp/swiftformat-bin" >> "$GITHUB_PATH"
       - name: Confirm the pinned version is what runs
