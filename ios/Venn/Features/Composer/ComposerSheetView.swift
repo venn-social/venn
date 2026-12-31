@@ -352,6 +352,66 @@ private struct RatingView: View {
         .accessibilityAddTraits(viewModel.starred ? .isSelected : [])
     }
 
+    // MARK: - Favorites
+
+    /// The question the top tier earns.
+    ///
+    /// "I would not miss this" and "this is me" are not the same claim —
+    /// forty posts already sit at the top tier against twelve slots — so the
+    /// top tier asks rather than assumes. A nudge and not a gate: the
+    /// control below stays available whatever you answer, and nothing is
+    /// written either way until Finish.
+    private var favoritesPrompt: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text(FavoritesShelf.prompt)
+                .font(Theme.Font.callout.weight(.semibold))
+                .foregroundStyle(Theme.Color.textPrimary)
+            HStack(spacing: Theme.Spacing.md) {
+                Button {
+                    viewModel.starred = true
+                } label: {
+                    Label(FavoritesShelf.add, systemImage: "star.fill")
+                        .font(Theme.Font.footnote.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Color.accent)
+                .accessibilityIdentifier("favorites_prompt_accept")
+
+                Button(FavoritesShelf.declinePrompt) {
+                    viewModel.favoritesPromptDismissed = true
+                }
+                .font(Theme.Font.footnote.weight(.semibold))
+                .foregroundStyle(Theme.Color.textSecondary)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("favorites_prompt_decline")
+            }
+        }
+        .padding(Theme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Color.accent.opacity(0.08), in: .rect(cornerRadius: Theme.Radius.md))
+    }
+
+    /// Favoriting, in words rather than a bare glyph.
+    ///
+    /// On web this started life in the rating row, the same pill at the same
+    /// size as the rating chips, and people asked what the star meant — it
+    /// read as a fourth way to rate. Its own row, and it says what it does.
+    private var favoritesToggle: some View {
+        Button {
+            viewModel.starred.toggle()
+        } label: {
+            Label(
+                viewModel.starred ? FavoritesShelf.inShelf : FavoritesShelf.add,
+                systemImage: viewModel.starred ? "star.fill" : "star"
+            )
+            .font(Theme.Font.footnote.weight(.semibold))
+        }
+        .buttonStyle(.bordered)
+        .tint(viewModel.starred ? Theme.Color.accent : Theme.Color.textSecondary)
+        .accessibilityIdentifier("favorites_toggle")
+        .accessibilityAddTraits(viewModel.starred ? .isSelected : [])
+    }
+
     // MARK: - Caption
 
     private var captionSection: some View {
