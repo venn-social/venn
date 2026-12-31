@@ -273,8 +273,21 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     /// composer wrote the star — and that it did not when nobody asked.
     private(set) var favoriteCalls: [(mediaID: UUID, action: PostAction)] = []
 
-    func search(query _: String, kind _: MediaKind, page _: Int) async throws -> [MediaCandidate] {
+    /// Per-kind results, for an "All" search. A kind that is not listed
+    /// falls back to ``searchResult``.
+    var resultsByKind: [MediaKind: [MediaCandidate]] = [:]
+    /// How long a kind's catalog takes to answer, so a test can make the
+    /// slow one the catalog whose results must still come first.
+    var delaysByKind: [MediaKind: Duration] = [:]
+
+    func search(query _: String, kind: MediaKind, page _: Int) async throws -> [MediaCandidate] {
         searchCallCount += 1
+        if let delay = delaysByKind[kind] {
+            try? await Task.sleep(for: delay)
+        }
+        if let results = resultsByKind[kind] {
+            return results
+        }
         return try searchResult.get()
     }
 

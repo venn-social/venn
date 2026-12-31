@@ -516,3 +516,98 @@ export function ArrangeIcon(props: IconProps) {
     </Svg>
   );
 }
+
+/**
+ * What kind of thing this is — film, show, book, album.
+ *
+ * Four glyphs rather than one, because the question an "All" search raises
+ * is "which of these is the book". Cover art does not answer it: a film
+ * poster and a book jacket are both a portrait rectangle with a title on
+ * it, and an album sleeve and a paperback are hard to tell apart at 40px.
+ *
+ * Shapes follow the SF Symbols iOS already uses for the same job, so the
+ * two clients mark a kind the same way: `film`, `tv`, `book.closed`,
+ * `music.note` (see `MediaKind.systemImage`).
+ */
+export function FilmIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M3 5.5h18v13H3zM8 5.5v13M16 5.5v13M3 12h18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function ShowIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M3 8h18v11H3zM8.5 3.5 12 8l3.5-4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function BookIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M6 3.5h11a2 2 0 0 1 2 2v15H8a2 2 0 0 1-2-2zM6 17.5h13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function AlbumIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M10 18V5l9-1.5V16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="7.5" cy="18" r="2.5" fill="none" stroke="currentColor" strokeWidth={1.8} />
+      <circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+/**
+ * The page you are reading about something, as opposed to logging it.
+ *
+ * An "i" in a circle rather than a chevron: a chevron means "go deeper into
+ * this list", and this leaves the list for a different screen.
+ */
+export function InfoIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth={1.8} />
+      <path
+        d="M12 11v5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="7.75" r="1.1" fill="currentColor" />
+    </Svg>
+  );
+}

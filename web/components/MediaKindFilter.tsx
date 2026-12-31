@@ -1,16 +1,16 @@
 "use client";
 
-import type { MediaKind } from "@/lib/media";
+import { kindPlural, MEDIA_KINDS, type MediaKind } from "@/lib/media";
 
 /** null means "everything" — the default, and always first. */
 export type KindFilter = MediaKind | null;
 
+// Labels come from `kindPlural` rather than being spelled out here: the
+// kind icon and the arrangement menu need the same four words, and three
+// copies of one mapping is how two of them end up disagreeing.
 const FILTERS: { kind: KindFilter; label: string }[] = [
   { kind: null, label: "All" },
-  { kind: "movie", label: "Movies" },
-  { kind: "show", label: "Shows" },
-  { kind: "book", label: "Books" },
-  { kind: "album", label: "Albums" },
+  ...(MEDIA_KINDS as readonly MediaKind[]).map((kind) => ({ kind, label: kindPlural(kind) })),
 ];
 
 interface MediaKindFilterProps {

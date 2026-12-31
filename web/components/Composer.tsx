@@ -8,6 +8,7 @@ import { ChevronLeftIcon, StarIcon } from "@/components/Icon";
 import { searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { SearchPanel } from "@/components/SearchPanel";
 import { RecommendationPicker } from "@/components/RecommendationPicker";
+import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
 import {
   createPost,
@@ -34,6 +35,7 @@ import { saveCandidate, saveToWatchlist } from "@/lib/library";
 import { RELOG_EXPLANATION, RELOG_SUBMIT, relogHeading } from "@/lib/relog";
 import { wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
+import { useOpenCandidate } from "@/lib/useOpenCandidate";
 
 /** The tab that owns a kind, for callers that arrive with one already. */
 function categoryForKind(kind: MediaKind): ExploreCategory {
@@ -71,6 +73,7 @@ export function Composer({
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const { open: openCandidate } = useOpenCandidate();
   // Read once as initial state rather than synced: Explorer links here with
   // a prefill, but after that the composer owns its own state.
   const [category, setCategory] = useState<ExploreCategory>(categoryForKind(initialKind));
@@ -213,7 +216,9 @@ export function Composer({
             return (json.candidates ?? []) as MediaCandidate[];
           })
         );
-        setCandidates(responses.flat());
+        // Ranked, not concatenated: four catalogs each answered
+        // separately, and the order they resolved in is not information.
+        setCandidates(rankCandidates(trimmed, responses));
         setError("");
       } catch (searchError) {
         setCandidates([]);
@@ -500,6 +505,10 @@ export function Composer({
       <CandidateList
         candidates={visibleCandidates}
         onPick={choose}
+        // The row opens the form, so reading about something first needs
+        // its own control — "what is this" is the question that comes
+        // before "how was it", and the composer could not answer it.
+        onDetails={(candidate) => void openCandidate(candidate)}
         onSave={(candidate) => void save(candidate)}
         savedIds={savedCandidateIds}
         savingId={savingCandidateId}

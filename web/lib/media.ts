@@ -74,3 +74,34 @@ export function mediaMetadata(media: Media): string {
     .filter((part): part is string => Boolean(part))
     .join(" · ");
 }
+
+/**
+ * What one of these is called, singular and lowercase — "a movie", "a book".
+ *
+ * Mirrors `MediaKind.displayName` on iOS, which is used for the same job in
+ * the feed's "X logged a Y" line.
+ */
+export function kindNoun(kind: MediaKind): string {
+  return kind;
+}
+
+/**
+ * Title-case plural, for filter chips and section headings.
+ *
+ * Mirrors `MediaKind.pluralDisplayName` on iOS. Here rather than inside
+ * `MediaKindFilter` because the arrangement menu and the kind icon need the
+ * same words, and three copies of a four-case mapping is how two of them
+ * end up disagreeing.
+ */
+export function kindPlural(kind: MediaKind): string {
+  switch (kind) {
+    case "movie":
+      return "Movies";
+    case "show":
+      return "Shows";
+    case "book":
+      return "Books";
+    case "album":
+      return "Albums";
+  }
+}

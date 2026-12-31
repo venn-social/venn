@@ -29,6 +29,22 @@ export function useOpenCandidate() {
   const router = useRouter();
   const [openingId, setOpeningId] = useState<string | null>(null);
 
+  /**
+   * The composer, opened on this title.
+   *
+   * Also the fallback when `open` cannot write the media row. Returned as
+   * well as used internally because Explorer's rows need it as an action of
+   * their own: the row opens the page, so logging had nowhere to be
+   * triggered from and the same URL was about to be built a second time.
+   */
+  const log = useCallback(
+    (candidate: MediaCandidate) => {
+      const params = new URLSearchParams({ kind: candidate.kind, q: candidate.title });
+      router.push(`/composer?${params.toString()}`);
+    },
+    [router]
+  );
+
   const open = useCallback(
     async (candidate: MediaCandidate) => {
       setOpeningId(candidate.id);
@@ -36,14 +52,13 @@ export function useOpenCandidate() {
         const mediaId = await upsertMedia(createClient(), candidate);
         router.push(`/media/${mediaId}`);
       } catch {
-        const params = new URLSearchParams({ kind: candidate.kind, q: candidate.title });
-        router.push(`/composer?${params.toString()}`);
+        log(candidate);
       } finally {
         setOpeningId(null);
       }
     },
-    [router]
+    [router, log]
   );
 
-  return { open, openingId };
+  return { open, log, openingId };
 }

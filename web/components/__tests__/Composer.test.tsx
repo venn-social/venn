@@ -62,7 +62,7 @@ beforeEach(() => {
 
 async function pickTheMovie() {
   fireEvent.change(screen.getByPlaceholderText("Search for anything"), { target: { value: "past lives" } });
-  fireEvent.click(await screen.findByRole("button", { name: /Past Lives/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Past Lives/ }));
 }
 
 describe("Composer", () => {
@@ -128,7 +128,7 @@ describe("Composer", () => {
     expect(screen.getByDisplayValue("piranesi")).toBeDefined();
     expect(screen.getByRole("tab", { name: "Books" }).getAttribute("aria-selected")).toBe("true");
     // The prefilled query searches immediately, without retyping.
-    expect(await screen.findByRole("button", { name: /Past Lives/ })).toBeDefined();
+    expect(await screen.findByRole("button", { name: /^Past Lives/ })).toBeDefined();
   });
 
   it("surfaces the rate-limit message distinctly from a generic failure", async () => {
@@ -177,7 +177,7 @@ describe("favouriting on the way in", () => {
     fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
       target: { value: "past lives" }
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Past Lives/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Past Lives/ }));
   }
 
   it("does not star unless asked", async () => {
@@ -365,5 +365,28 @@ describe("logging something you logged before", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Log" }));
     await waitFor(() => expect(createPost).toHaveBeenCalled());
+  });
+});
+
+describe("reading about something before logging it", () => {
+  it("offers About on every search result", async () => {
+    // The composer's row goes straight to the form, so "what is this" —
+    // the question that comes before "how was it" — had no answer here.
+    render(<Composer userId="u1" />);
+    fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
+      target: { value: "past lives" }
+    });
+
+    expect(await screen.findByRole("button", { name: "About Past Lives" })).toBeDefined();
+  });
+
+  it("marks each result with its kind", async () => {
+    render(<Composer userId="u1" />);
+    fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
+      target: { value: "past lives" }
+    });
+    await screen.findByRole("button", { name: /^Past Lives/ });
+
+    expect(document.querySelectorAll("li svg").length).toBeGreaterThan(0);
   });
 });

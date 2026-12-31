@@ -183,6 +183,33 @@ final class ComposerViewModel {
         try await service.upsertMedia(candidate: candidate)
     }
 
+    /// The catalog row for `candidate`, ready to push onto a navigation
+    /// stack, or nil if it could not be written.
+    ///
+    /// "What is this" is the question that comes before "how was it", and a
+    /// search result had no way to answer it: the only thing a row could do
+    /// was open the log form. A catalog result has no row in `public.media`
+    /// and therefore no page, which is why — so the row is created on the
+    /// way, with the same idempotent call logging would make moments later.
+    ///
+    /// The cost is catalog rows for things people looked at and never
+    /// logged. The page is worth more than that is worth avoiding; web made
+    /// the same trade in `useOpenCandidate`.
+    func mediaForDetail(_ candidate: MediaCandidate) async -> Media? {
+        guard let id = try? await upsertMedia(candidate) else { return nil }
+        return Media(
+            id: id,
+            kind: candidate.kind,
+            title: candidate.title,
+            year: candidate.year,
+            primaryCreator: candidate.primaryCreator,
+            coverURL: candidate.coverURL,
+            externalID: candidate.externalID,
+            externalSource: candidate.externalSource,
+            createdAt: Date()
+        )
+    }
+
     /// Deselect — returns the UI to the search results list.
     func clearPick() {
         selectedCandidate = nil
@@ -269,27 +296,35 @@ final class ComposerViewModel {
 
     // MARK: - Private helpers
 
+    /// Ask each kind's catalog, then rank the answers into one list.
+    ///
+    /// Results used to be appended in *completion* order — `withTaskGroup`
+    /// yields whichever request finished first — so the same search put its
+    /// results in a different order depending on which network call won the
+    /// race. Each group now keeps the slot its kind was asked in, and
+    /// ``CandidateRanking`` decides the order from the query and each
+    /// catalog's own ranking. See `web/lib/candidateRanking.ts`.
     private func performSearch(query: String, kinds: [MediaKind]) async {
         do {
             if kinds.count == 1, let kind = kinds.first {
                 let results = try await service.search(query: query, kind: kind, page: 1)
-                searchState = .results(results)
+                searchState = .results(CandidateRanking.rank(query: query, groups: [results]))
             } else {
-                // Run each kind's search in parallel; per-kind failures yield empty results
-                // rather than aborting the whole "All" search.
-                var merged: [MediaCandidate] = []
+                // Per-kind failures yield empty results rather than
+                // aborting the whole "All" search.
+                var groups = [[MediaCandidate]](repeating: [], count: kinds.count)
                 let svc = service
-                await withTaskGroup(of: [MediaCandidate].self) { group in
-                    for kind in kinds {
+                await withTaskGroup(of: (Int, [MediaCandidate]).self) { group in
+                    for (index, kind) in kinds.enumerated() {
                         group.addTask {
-                            await (try? svc.search(query: query, kind: kind, page: 1)) ?? []
+                            await (index, (try? svc.search(query: query, kind: kind, page: 1)) ?? [])
                         }
                     }
-                    for await results in group {
-                        merged.append(contentsOf: results)
+                    for await (index, results) in group {
+                        groups[index] = results
                     }
                 }
-                searchState = .results(merged)
+                searchState = .results(CandidateRanking.rank(query: query, groups: groups))
             }
         } catch let error as AppError {
             searchState = .error(LoadErrorReason(error))
