@@ -51,6 +51,26 @@ export function RecommendationPicker({
     value ? answerOf(value) : null
   );
 
+  /**
+   * Follow a value that arrives from outside.
+   *
+   * Seeding at mount is not enough: the composer prefills the rating of a
+   * title you logged before, and that read lands a moment *after* the
+   * picker has mounted on null. Without this the tier was set and the
+   * picker still showed step one, so the stored answer was invisible and
+   * one tap would replace it.
+   *
+   * Adjusted during render rather than in an effect — the React-documented
+   * shape for this — so there is no frame on the wrong step. The parent's
+   * own `onChange` also lands here, where it is a no-op: the answer it
+   * implies is the step you are already on.
+   */
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setAnswer(value ? answerOf(value) : null);
+  }
+
   const pending = answer === null ? null : followUps(answer);
   const question = pending && pending.length > 0 ? INTENSITY_QUESTION : RECOMMENDATION_QUESTION;
 

@@ -62,6 +62,12 @@ final class ComposerViewModel {
     /// Said when the log landed but Favorites had no room left. The log is
     /// still written; only the star was refused.
     private(set) var favoritesFullMessage: String?
+    /// The log this person already has for the picked title, if any.
+    ///
+    /// ``log`` is an upsert on (author, media), so logging something twice
+    /// replaces the first log rather than adding a second. That used to
+    /// happen with nothing on screen to say so — see ``RelogNotice``.
+    private(set) var existingLog: ExistingLog?
 
     /// Whether to put the Favorites question on screen.
     ///
@@ -132,9 +138,42 @@ final class ComposerViewModel {
         starred = false
         favoritesPromptDismissed = false
         favoritesFullMessage = nil
+        existingLog = nil
         submitState = .ready
         // A stale id here would offer to add the *previous* thing to a list.
         loggedMediaID = nil
+    }
+
+    /// Open the composer on what is already stored for the picked title.
+    ///
+    /// Writes only into fields still untouched, because this is a round
+    /// trip and the note field is focusable the whole time — arriving a
+    /// moment later and overwriting what somebody had started typing would
+    /// be the same silent loss this is here to stop.
+    ///
+    /// A failure is deliberately quiet: not knowing about a previous log
+    /// costs the old rating, which is bad, but blocking the log costs the
+    /// new one as well, which is worse. Nothing about the composer changes
+    /// except that it cannot warn.
+    func loadExistingLog(authorID: UUID) async {
+        guard let candidate = selectedCandidate else { return }
+        guard let found = try? await service.existingLog(
+            authorID: authorID,
+            candidate: candidate
+        ) else { return }
+        // The pick may have moved on while this was in flight.
+        guard selectedCandidate?.id == candidate.id else { return }
+
+        existingLog = found
+        if ratingChoice == nil {
+            ratingChoice = found.recommendation
+        }
+        if caption.isEmpty {
+            caption = found.caption ?? ""
+        }
+        if !starred {
+            starred = found.hallPosition != nil
+        }
     }
 
     /// Put a catalog result into `public.media` and return its row id,

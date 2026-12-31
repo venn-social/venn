@@ -9,9 +9,19 @@ import { searchKindsFor, type ExploreCategory } from "@/components/CategoryChips
 import { SearchPanel } from "@/components/SearchPanel";
 import { RecommendationPicker } from "@/components/RecommendationPicker";
 import type { MediaCandidate } from "@/lib/catalog/types";
-import { createPost, isRateLimited, upsertMedia } from "@/lib/compose";
+import {
+  createPost,
+  fetchExistingLog,
+  isRateLimited,
+  upsertMedia,
+  type ExistingLog
+} from "@/lib/compose";
 import type { MediaKind } from "@/lib/media";
-import { recommendationToPost, type Recommendation } from "@/lib/recommendation";
+import {
+  ratingToRecommendation,
+  recommendationToPost,
+  type Recommendation
+} from "@/lib/recommendation";
 import { sanitizeCaption } from "@/lib/sanitize";
 import {
   ADD_TO_FAVORITES,
@@ -21,6 +31,7 @@ import {
 } from "@/lib/favoritesShelf";
 import { addToHall } from "@/lib/hallOfFame";
 import { saveCandidate, saveToWatchlist } from "@/lib/library";
+import { RELOG_EXPLANATION, RELOG_SUBMIT, relogHeading } from "@/lib/relog";
 import { wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
@@ -76,6 +87,14 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   /**
+   * The log this person already has for the picked title, if any.
+   *
+   * A post is one row per (author, media), so logging something twice
+   * replaces the first log rather than adding a second. That used to happen
+   * with nothing on screen to say so — see `@/lib/relog`.
+   */
+  const [existing, setExisting] = useState<ExistingLog | null>(null);
+  /**
    * Results saved straight from the list, so each control can say so
    * without re-reading the shelf. Keyed by candidate id, which already
    * carries source and kind.
@@ -87,6 +106,58 @@ export function Composer({
   const [logged, setLogged] = useState<{ mediaId: string; action: "log" | "watchlist" } | null>(
     null
   );
+
+  /**
+   * Start a composition about `candidate`.
+   *
+   * Resets the form first. `setPicked` alone left the last thing's tier,
+   * note and star in place, so going back and picking something else
+   * carried an opinion over to a title nobody had said it about. The
+   * effect below then fills it in from what is actually stored, if
+   * anything is.
+   */
+  function choose(candidate: MediaCandidate) {
+    setPicked(candidate);
+    setExisting(null);
+    setRating(null);
+    setCaption("");
+    setStarred(false);
+    setPromptDismissed(false);
+    setError("");
+  }
+
+  /**
+   * Open the composer on what is already stored for this title.
+   *
+   * Writes only into fields still untouched, because the read is a round
+   * trip and the note box is focusable the whole time — arriving a moment
+   * later and overwriting what somebody had started typing would be the
+   * same silent loss this is here to stop.
+   *
+   * A failure is deliberately quiet: not knowing about a previous log
+   * costs the old rating, which is bad, but blocking the log costs the new
+   * one as well, which is worse.
+   */
+  useEffect(() => {
+    if (!picked) return;
+    let cancelled = false;
+
+    void fetchExistingLog(createClient(), { authorId: userId, candidate: picked })
+      .then((found) => {
+        if (cancelled || !found) return;
+        setExisting(found);
+        setRating((current) => current ?? ratingToRecommendation(found.rating));
+        setCaption((current) => (current === "" ? (found.caption ?? "") : current));
+        setStarred((current) => current || found.hallPosition !== null);
+      })
+      .catch(() => {
+        // Nothing to say. The composer still works; it just cannot warn.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [picked, userId]);
 
   /**
    * Save a result where it sits. No rating, no caption, no composer — you
@@ -258,6 +329,7 @@ export function Composer({
               // Back to a clean search for the next thing.
               setLogged(null);
               setPicked(null);
+              setExisting(null);
               setRating(null);
               setStarred(false);
               setPromptDismissed(false);
@@ -278,7 +350,10 @@ export function Composer({
       <div className="flex flex-col gap-4">
         <button
           type="button"
-          onClick={() => setPicked(null)}
+          onClick={() => {
+            setPicked(null);
+            setExisting(null);
+          }}
           aria-label="Back"
           className="-ml-1.5 self-start rounded-pill p-1.5 text-(--color-text-secondary) hover:text-(--color-text-primary)"
         >
@@ -286,6 +361,25 @@ export function Composer({
         </button>
 
         <h1 className="text-xl font-semibold text-(--color-text-primary)">{picked.title}</h1>
+
+        {/* You have been here before.
+
+            Quiet rather than alarming: the form below is already filled in
+            with what is stored, so this is describing what you are looking
+            at, not warning you about something about to happen to it. A
+            modal would ask you to remember what you said, which is the
+            thing you arrived having forgotten. */}
+        {existing && (
+          <div
+            role="status"
+            className="flex flex-col gap-0.5 rounded-md border border-(--color-separator) bg-(--color-surface) p-3"
+          >
+            <p className="text-sm font-semibold text-(--color-text-primary)">
+              {relogHeading(existing.loggedAt)}
+            </p>
+            <p className="text-sm text-(--color-text-secondary)">{RELOG_EXPLANATION}</p>
+          </div>
+        )}
 
         <RecommendationPicker value={rating} onChange={setRating} />
 
@@ -365,7 +459,7 @@ export function Composer({
             onClick={() => void submit("log")}
             className="rounded-pill bg-(--color-accent) px-4 py-2 font-semibold text-(--color-on-accent) disabled:opacity-50"
           >
-            {submitting ? "Saving…" : "Log"}
+            {submitting ? "Saving…" : existing ? RELOG_SUBMIT : "Log"}
           </button>
           <button
             type="button"
@@ -405,7 +499,7 @@ export function Composer({
 
       <CandidateList
         candidates={visibleCandidates}
-        onPick={setPicked}
+        onPick={choose}
         onSave={(candidate) => void save(candidate)}
         savedIds={savedCandidateIds}
         savingId={savingCandidateId}

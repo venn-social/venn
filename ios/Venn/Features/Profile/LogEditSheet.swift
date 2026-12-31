@@ -89,11 +89,8 @@ struct LogEditSheet: View {
         }
     }
 
-    /// The day it was logged. No time of day — the hour you logged a film is
-    /// noise; the day is what people remember. Mirrors web's
-    /// `loggedOnLabel`.
     private var loggedOn: String {
-        item.post.createdAt.formatted(.dateTime.day().month(.abbreviated).year())
+        RelativeTime.loggedOn(item.post.createdAt)
     }
 }
 

@@ -65,6 +65,38 @@ protocol ComposerServicing: Sendable {
         mediaID: UUID,
         action: PostAction
     ) async throws -> FavoritePlacement
+
+    /// What this person has already said about a catalog result, if
+    /// anything.
+    ///
+    /// ``log`` is an upsert on (author, media), so logging something a
+    /// second time replaces the first log outright — a different tier, and
+    /// a blank note wiping the note you wrote. This read is what lets the
+    /// composer open on what is already there instead, so changing your
+    /// mind is an edit and forgetting is not a deletion. See
+    /// ``RelogNotice``.
+    ///
+    /// Matched by external identity rather than by media id, because the
+    /// composer has not written the media row yet when it needs to ask. No
+    /// media row therefore means no log, which is the answer without a
+    /// second query.
+    func existingLog(authorID: UUID, candidate: MediaCandidate) async throws -> ExistingLog?
+}
+
+/// A log this person already has for a title.
+struct ExistingLog: Equatable, Hashable, Sendable {
+    let postID: UUID
+    let action: PostAction
+    let rating: Double?
+    let caption: String?
+    let loggedAt: Date
+    let hallPosition: Int?
+
+    /// The tier this rating lands in, or nil for an unrated log. The
+    /// composer's picker takes this directly.
+    var recommendation: Recommendation? {
+        rating.flatMap(Recommendation.init(rating:))
+    }
 }
 
 /// Production implementation. Holds the three external search services and
@@ -180,6 +212,36 @@ struct ComposerService: ComposerServicing {
             mediaID: mediaID,
             standing: MediaStanding(postID: nil, action: action, hallPosition: nil)
         )
+    }
+
+    func existingLog(authorID: UUID, candidate: MediaCandidate) async throws -> ExistingLog? {
+        do {
+            // Filtered through the `media!inner` join on the catalog
+            // identity, so this is one request and needs no media row of
+            // our own to exist yet.
+            let rows: [ExistingLogRow] = try await client
+                .from("posts")
+                .select("id, action, rating, caption, created_at, hall_position, media!inner(id)")
+                .eq("author_id", value: authorID)
+                .eq("media.external_source", value: candidate.externalSource.rawValue)
+                .eq("media.external_id", value: candidate.externalID)
+                .limit(1)
+                .execute()
+                .value
+            guard let row = rows.first, let action = PostAction(rawValue: row.action) else {
+                return nil
+            }
+            return ExistingLog(
+                postID: row.id,
+                action: action,
+                rating: row.rating,
+                caption: row.caption,
+                loggedAt: row.createdAt,
+                hallPosition: row.hallPosition
+            )
+        } catch {
+            throw AppError.from(error)
+        }
     }
 
     // MARK: - Private helpers
@@ -328,5 +390,24 @@ struct PostInsertPayload: Encodable {
         try container.encode(action, forKey: .action)
         try container.encode(rating, forKey: .rating)
         try container.encode(caption, forKey: .caption)
+    }
+}
+
+/// Wire shape for ``ComposerService/existingLog(authorID:candidate:)``.
+private struct ExistingLogRow: Decodable {
+    let id: UUID
+    let action: String
+    let rating: Double?
+    let caption: String?
+    let createdAt: Date
+    let hallPosition: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case action
+        case rating
+        case caption
+        case createdAt = "created_at"
+        case hallPosition = "hall_position"
     }
 }
