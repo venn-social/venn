@@ -84,6 +84,13 @@ import SwiftUI
             FavoritePlacement(added: true, full: false)
         }
 
+        func existingLog(
+            authorID _: UUID,
+            candidate _: MediaCandidate
+        ) async throws -> ExistingLog? {
+            nil
+        }
+
         func log(
             candidate: MediaCandidate,
             authorID: UUID,

@@ -14,14 +14,15 @@ vi.mock("@/lib/hallOfFame", async () => {
   return { ...actual, addToHall };
 });
 
-const { upsertMedia, createPost } = vi.hoisted(() => ({
+const { upsertMedia, createPost, fetchExistingLog } = vi.hoisted(() => ({
   upsertMedia: vi.fn(),
-  createPost: vi.fn()
+  createPost: vi.fn(),
+  fetchExistingLog: vi.fn()
 }));
 
 vi.mock("@/lib/compose", async () => {
   const actual = await vi.importActual<typeof import("@/lib/compose")>("@/lib/compose");
-  return { ...actual, upsertMedia, createPost };
+  return { ...actual, upsertMedia, createPost, fetchExistingLog };
 });
 
 const { saveToWatchlist, saveCandidate } = vi.hoisted(() => ({
@@ -49,6 +50,8 @@ const candidate = {
 beforeEach(() => {
   upsertMedia.mockReset().mockResolvedValue("media-1");
   createPost.mockReset().mockResolvedValue(undefined);
+  // Nothing logged before, unless a test says otherwise.
+  fetchExistingLog.mockReset().mockResolvedValue(null);
   saveToWatchlist.mockReset().mockResolvedValue(undefined);
   saveCandidate.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal(
@@ -274,5 +277,93 @@ describe("the Favorites prompt the top tier earns", () => {
     fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
 
     expect(screen.queryByText("One of your Favorites?")).toBeNull();
+  });
+});
+
+describe("logging something you logged before", () => {
+  const priorLog = {
+    postId: "p1",
+    action: "rated" as const,
+    rating: 4,
+    caption: "Lovely, quiet film.",
+    loggedAt: new Date("2026-03-03T10:00:00Z"),
+    hallPosition: null
+  };
+
+  it("says when you logged it, and what saving will do", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByText(/You logged this on/)).toBeDefined();
+    expect(screen.getByText(/Saving replaces them/)).toBeDefined();
+  });
+
+  it("opens on the rating and the note that are already stored", async () => {
+    // The whole point: a second log is an upsert, so arriving with an empty
+    // form and saving would overwrite a considered rating with nothing.
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worth It" }).getAttribute("aria-pressed")).toBe(
+        "true"
+      )
+    );
+    // A textarea holds its text as a property, not an attribute.
+    const note = screen.getByPlaceholderText("Add a note") as HTMLTextAreaElement;
+    expect(note.value).toBe("Lovely, quiet film.");
+  });
+
+  it("keeps the note when you save without touching it", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    expect(createPost.mock.calls[0][1]).toMatchObject({
+      action: "rated",
+      rating: 4,
+      caption: "Lovely, quiet film."
+    });
+  });
+
+  it("calls the button Update rather than Log", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByRole("button", { name: "Update" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+  });
+
+  it("shows the star as already on when it is a favourite", async () => {
+    fetchExistingLog.mockResolvedValue({ ...priorLog, hallPosition: 3 });
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByRole("button", { name: /In Favorites/ })).toBeDefined();
+  });
+
+  it("says nothing for a title that is new to you", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(screen.queryByText(/You logged this on/)).toBeNull();
+    expect(await screen.findByRole("button", { name: "Log" })).toBeDefined();
+  });
+
+  it("still lets you log when the lookup fails", async () => {
+    // Not knowing about a previous log costs the old rating. Blocking the
+    // log would cost the new one too.
+    fetchExistingLog.mockRejectedValue(new Error("offline"));
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log" }));
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
   });
 });

@@ -260,6 +260,8 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     var upsertResult: Result<UUID, Error> = .success(UUID())
     /// What the shelf says when something is put on it. Default is room.
     var favoritePlacement = FavoritePlacement(added: true, full: false)
+    /// Whether this title has been logged before. Default is no.
+    var existingLogResult: Result<ExistingLog?, Error> = .success(nil)
 
     private(set) var logCallCount = 0
     private(set) var searchCallCount = 0
@@ -310,6 +312,10 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     ) async throws -> FavoritePlacement {
         favoriteCalls.append((mediaID: mediaID, action: action))
         return favoritePlacement
+    }
+
+    func existingLog(authorID _: UUID, candidate _: MediaCandidate) async throws -> ExistingLog? {
+        try existingLogResult.get()
     }
 
     private struct NotConfigured: Error {}

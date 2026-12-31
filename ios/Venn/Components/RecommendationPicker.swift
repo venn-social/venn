@@ -45,6 +45,21 @@ struct RecommendationPicker: View {
                 followUpTiles
             }
         }
+        // Follow a value that arrives from outside.
+        //
+        // Seeding in `init` is not enough: the composer prefills the rating
+        // of a title you logged before, and that read lands a moment after
+        // this view has appeared on nil. Without this the tier was set and
+        // the picker still showed step one, so the stored answer was
+        // invisible and one tap would replace it.
+        //
+        // The parent's own taps also land here, where they are a no-op: the
+        // answer a tier implies is the step you are already on. Which is
+        // also why the Back button survives — it changes `answer` without
+        // changing `value`, so nothing here fires.
+        .onChange(of: value) { _, now in
+            answer = now?.answer
+        }
     }
 
     private var header: some View {
