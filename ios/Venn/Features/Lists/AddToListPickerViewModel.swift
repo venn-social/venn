@@ -17,6 +17,8 @@ final class AddToListPickerViewModel {
     private(set) var added: Set<UUID> = []
     /// The list currently being written to, for its row's spinner.
     private(set) var working: UUID?
+    /// True while a brand-new list is being made.
+    private(set) var creating = false
     /// Set when a write fails; the view renders it inline.
     private(set) var errorMessage: String?
 
@@ -62,5 +64,57 @@ final class AddToListPickerViewModel {
             errorMessage = "Couldn't add it to that list."
         }
         working = nil
+    }
+
+    /// Make a list and put this in it, in one go.
+    ///
+    /// Without this the empty state was a dead end: someone who had never
+    /// made a list was told they had none and left there, which is exactly
+    /// the person the control was added for.
+    func create(title rawTitle: String) async {
+        guard !creating, working == nil else { return }
+
+        let title: String
+        switch ListTitle.validate(rawTitle) {
+        case let .ok(clean):
+            title = clean
+        case let .invalid(message):
+            errorMessage = message
+            return
+        }
+
+        creating = true
+        errorMessage = nil
+        defer { creating = false }
+
+        do {
+            let id = try await service.createList(
+                ownerID: ownerID,
+                title: title,
+                description: nil,
+                isPublic: true
+            )
+            try await service.addItem(listID: id, mediaID: mediaID, position: 0, note: nil)
+            let made = UserList(
+                id: id,
+                ownerID: ownerID,
+                title: title,
+                description: nil,
+                isPublic: true,
+                createdAt: Date(),
+                updatedAt: Date()
+            )
+            // Prepended rather than refetched: the list is new and empty
+            // apart from this, so there is nothing a round trip would say
+            // that we do not already know.
+            if case let .loaded(lists) = state {
+                state = .loaded([made] + lists)
+            } else {
+                state = .loaded([made])
+            }
+            added.insert(id)
+        } catch {
+            errorMessage = "Couldn't make that list."
+        }
     }
 }

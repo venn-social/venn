@@ -28,13 +28,19 @@ struct FeedRow<Overlay: View>: View {
     /// screen does — so it hands the choice back up.
     var onLibraryAction: ((LibraryQuickAction) -> Void)?
 
+    /// Open the add-to-list sheet. Separate from ``onLibraryAction``
+    /// because it is the one entry in that menu that is not a single
+    /// write: which list is a question only the reader can answer, so this
+    /// opens rather than does.
+    var onAddToList: (() -> Void)?
+
     /// Like and comment, laid on the foot of the artwork beside the
     /// metadata. Empty on the permalink, which shows the same controls
     /// under the row and would otherwise show them twice.
     @ViewBuilder var overlay: () -> Overlay
 
     private var showsLibraryMenu: Bool {
-        guard let viewerID, onLibraryAction != nil else { return false }
+        guard let viewerID, onLibraryAction != nil || onAddToList != nil else { return false }
         return viewerID != feedPost.author.id
     }
 
@@ -201,6 +207,9 @@ struct FeedRow<Overlay: View>: View {
                         onLibraryAction?(action)
                     }
                 }
+                if let onAddToList {
+                    Button("Add to a list", systemImage: "list.bullet", action: onAddToList)
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(Theme.Font.callout.weight(.semibold))
@@ -221,12 +230,14 @@ extension FeedRow where Overlay == EmptyView {
     init(
         feedPost: FeedPost,
         viewerID: UUID? = nil,
-        onLibraryAction: ((LibraryQuickAction) -> Void)? = nil
+        onLibraryAction: ((LibraryQuickAction) -> Void)? = nil,
+        onAddToList: (() -> Void)? = nil
     ) {
         self.init(
             feedPost: feedPost,
             viewerID: viewerID,
-            onLibraryAction: onLibraryAction
+            onLibraryAction: onLibraryAction,
+            onAddToList: onAddToList
         ) {
             EmptyView()
         }

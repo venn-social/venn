@@ -26,6 +26,7 @@ struct FeedPostCardView: View {
     let commentCount: Int
     let service: any SocialServicing
     var onLibraryAction: ((LibraryQuickAction) -> Void)?
+    var onAddToList: (() -> Void)?
 
     @State private var expanded = false
     @State private var commentsViewModel: PostDetailViewModel?
@@ -42,7 +43,8 @@ struct FeedPostCardView: View {
             FeedRow(
                 feedPost: feedPost,
                 viewerID: viewerID,
-                onLibraryAction: onLibraryAction
+                onLibraryAction: onLibraryAction,
+                onAddToList: onAddToList
             ) {
                 controls
             }
