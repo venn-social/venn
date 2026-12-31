@@ -91,7 +91,13 @@ final class VennUITests: XCTestCase {
         // Public profile: bio + the shelf tabs.
         XCTAssertTrue(app.staticTexts["The official venn account."].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Collection"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Watchlist"].exists)
+        // The shelf is called "Up Next" (`SavedShelf.name`). Both of these
+        // match on visible copy, which is why the "Watchlist" rename left
+        // them asserting words the app had stopped saying — and why they
+        // went unnoticed: the job that runs them kept being starved of a
+        // macOS runner. Tech-debt row 45 is the durable fix, which is to
+        // query accessibility identifiers rather than labels.
+        XCTAssertTrue(app.buttons["Up Next"].exists)
     }
 
     // The onboarding flow needs a session + writes, so it runs against the
@@ -197,7 +203,11 @@ final class VennUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Past Lives"].waitForExistence(timeout: 12))
 
         let done = app.staticTexts["composer_preview_done"]
-        tapReliably(app.buttons["Add to Watchlist"], until: done)
+        // "Want to watch", not "Add to Watchlist": the saved shelf's copy is
+        // per-kind now, and `SavedShelf` owns it. A UI test cannot import
+        // the app's constants, so this literal has to track that file by
+        // hand — see the note on the shelf tab below.
+        tapReliably(app.buttons["Want to watch"], until: done)
         XCTAssertTrue(done.exists)
     }
 
