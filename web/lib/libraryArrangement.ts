@@ -1,5 +1,9 @@
-import { ratingToChoice, type RatingChoice } from "@/lib/compose";
 import type { LibraryItem } from "@/lib/library";
+import {
+  ratingToRecommendation,
+  RECOMMENDATION_ORDER,
+  RECOMMENDATION_PHRASE
+} from "@/lib/recommendation";
 
 /**
  * How the collection wall is arranged.
@@ -41,13 +45,14 @@ export const ARRANGEMENT_LABEL: Record<LibraryArrangement, string> = {
   title: "Title"
 };
 
-/** Sections for the rating arrangement, in the order they are shown. */
-const RATING_ORDER: RatingChoice[] = ["love", "like", "dislike"];
-const RATING_TITLE: Record<RatingChoice, string> = {
-  love: "Loved",
-  like: "Liked",
-  dislike: "Disliked"
-};
+/**
+ * Sections for the rating arrangement run strongest to weakest, and are
+ * headed by the phrase the user picked — "Don't Miss It", not "Loved".
+ *
+ * The section titles used to be a fourth vocabulary of their own. There is
+ * now exactly one word per tier, in `RECOMMENDATION_PHRASE`, so a heading
+ * cannot drift from the tile that produced the things under it.
+ */
 
 /**
  * Leading articles dropped when sorting by title, so *The Bear* files
@@ -169,11 +174,11 @@ export function arrangeLibrary(
 
     case "rating": {
       const sorted = [...items].sort(byNewestLogged);
-      const { groups, unkeyed } = bucket(sorted, (item) => ratingToChoice(item.rating));
-      const sections: LibrarySection[] = RATING_ORDER.filter((choice) => groups.has(choice)).map(
+      const { groups, unkeyed } = bucket(sorted, (item) => ratingToRecommendation(item.rating));
+      const sections: LibrarySection[] = RECOMMENDATION_ORDER.filter((choice) => groups.has(choice)).map(
         (choice) => ({
           key: choice,
-          title: RATING_TITLE[choice],
+          title: RECOMMENDATION_PHRASE[choice],
           items: groups.get(choice) ?? []
         })
       );
@@ -236,7 +241,7 @@ export function availableArrangements(items: LibraryItem[]): LibraryArrangement[
   const loggedYears = new Set(items.map((item) => item.createdAt.getFullYear()));
   if (loggedYears.size > 1) available.push("logged");
 
-  if (items.some((item) => ratingToChoice(item.rating) !== null)) available.push("rating");
+  if (items.some((item) => ratingToRecommendation(item.rating) !== null)) available.push("rating");
 
   const decades = new Set(
     items

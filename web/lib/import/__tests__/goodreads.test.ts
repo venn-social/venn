@@ -36,8 +36,10 @@ describe("parseGoodreadsExport", () => {
       year: 2008,
       consumedAt: "2023-01-15"
     });
-    expect(byTitle.get("Middlemarch")).toMatchObject({ action: "rated", rating: 3, year: 1871 });
-    expect(byTitle.get("Stoner")).toMatchObject({ action: "logged", rating: null });
+    expect(byTitle.get("Middlemarch")).toMatchObject({ action: "rated", rating: 4, year: 1871 });
+    // Three stars used to import as no opinion at all, because the old scale
+    // had no way to say "it was fine". It does now, so this keeps its three.
+    expect(byTitle.get("Stoner")).toMatchObject({ action: "rated", rating: 3 });
     expect(byTitle.get("Bad Book")).toMatchObject({ action: "rated", rating: 1 });
   });
 

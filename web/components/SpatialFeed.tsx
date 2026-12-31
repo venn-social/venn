@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { SentimentMark } from "@/components/SentimentMark";
-import { ratingToChoice } from "@/lib/compose";
+import { RecommendationMark } from "@/components/RecommendationMark";
+import { ratingToRecommendation } from "@/lib/recommendation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FEED_PAGE_SIZE, fetchFeedPage, type FeedPost } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/client";
@@ -274,7 +274,7 @@ export function SpatialFeed({ initialPosts, initialCursor, initialHasMore }: Spa
 }
 
 function PlaneCard({ post, x, y }: { post: FeedPost; x: number; y: number }) {
-  const choice = ratingToChoice(post.rating);
+  const choice = ratingToRecommendation(post.rating);
   return (
     <div className="absolute p-2" style={{ left: x, top: y, width: CELL_W, height: CELL_H }}>
       <Link
@@ -305,7 +305,7 @@ function PlaneCard({ post, x, y }: { post: FeedPost; x: number; y: number }) {
             // Same treatment as the column: whose opinion it is and what
             // they thought belong together, and a cover with no verdict
             // beside it is just a picture.
-            <SentimentMark
+            <RecommendationMark
               choice={choice}
               size={12}
               className="ml-auto text-(--color-text-primary)"

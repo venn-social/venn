@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ratingToPost } from "@/lib/compose";
+import { recommendationToPost } from "@/lib/recommendation";
 import type { PostAction } from "@/lib/feed";
 import { toLibraryItem, type LibraryItem, type LibraryItemRow } from "@/lib/library";
 
@@ -96,7 +96,7 @@ export function nextFreeSlot(taken: number[]): number | null {
  * Put a title in the hall, logging it as loved on the way in.
  *
  * Adding to your profile is a statement that you love the thing, so it
- * carries the same rating choosing "love" in the composer would. Something
+ * carries the top recommendation the composer offers. Something
  * already logged keeps its own rating — overwriting a considered rating
  * with an implied one would be worse than leaving it.
  */
@@ -115,7 +115,7 @@ export async function addToHall(
   const slot = nextFreeSlot(taken);
   if (slot === null) return { added: false, full: true };
 
-  const loved = ratingToPost("love");
+  const loved = recommendationToPost("dontMiss");
   const keepsOwnRating = options.standing !== null && options.standing.action === "rated";
 
   const { error: writeError } = await client.from("posts").upsert(

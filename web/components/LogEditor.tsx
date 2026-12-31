@@ -1,8 +1,8 @@
 "use client";
 
-import { RatingChips } from "@/components/RatingChips";
-import { ratingToChoice, type RatingChoice } from "@/lib/compose";
+import { RecommendationPicker } from "@/components/RecommendationPicker";
 import type { LibraryItem } from "@/lib/library";
+import { ratingToRecommendation, type Recommendation } from "@/lib/recommendation";
 import { loggedOnLabel } from "@/lib/relativeTime";
 
 interface LogEditorProps {
@@ -13,7 +13,7 @@ interface LogEditorProps {
   /** Why the last save did not land. Empty when there is nothing to say. */
   captionError: string;
   busy: boolean;
-  onRate: (choice: RatingChoice | null) => void;
+  onRate: (choice: Recommendation | null) => void;
   onSaveCaption: () => void;
   onClose: () => void;
 }
@@ -42,7 +42,7 @@ export function LogEditor({
 }: LogEditorProps) {
   return (
     <div className="absolute inset-x-0 top-full z-20 mt-1 flex w-[220px] flex-col gap-2 rounded-md border border-(--color-separator) bg-(--color-background) p-2 shadow-lg">
-      <RatingChips value={ratingToChoice(item.rating)} onChange={onRate} />
+      <RecommendationPicker value={ratingToRecommendation(item.rating)} onChange={onRate} compact />
       {/* When you logged it. Deliberately here rather than on the tile: the
           grid is a wall of artwork and a date under every cover would be
           the first thing to wreck it, but this is the one place you are

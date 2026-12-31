@@ -71,8 +71,13 @@ private struct Buckets {
 }
 
 extension LibraryArrangement {
-    /// Sections for ``rating``, in the order they are shown.
-    private static let ratingOrder: [ComposerViewModel.RatingChoice] = [.love, .like, .dislike]
+    /// Sections for ``rating`` run strongest to weakest, and are headed by the
+    /// phrase the user picked — "Don't Miss It", not "Loved".
+    ///
+    /// The section titles used to be a fourth vocabulary of their own. There
+    /// is now exactly one word per tier, on ``Recommendation/phrase``, so a
+    /// heading cannot drift from the tile that produced the things under it.
+    private static let ratingOrder: [Recommendation] = Recommendation.strongestFirst
 
     /// Leading articles dropped when sorting by title, so *The Bear* files
     /// under B and *A Little Life* under L.
@@ -172,13 +177,13 @@ extension LibraryArrangement {
         case .rating:
             let sorted = items.sorted { $0.post.createdAt > $1.post.createdAt }
             let cut = Self.bucket(sorted) {
-                ComposerViewModel.RatingChoice(rating: $0.post.rating).map(\.sectionKey)
+                Recommendation(rating: $0.post.rating).map(\.sectionKey)
             }
             var sections = Self.ratingOrder.compactMap { choice -> LibrarySection? in
                 guard let group = cut.groups[choice.sectionKey] else { return nil }
                 return LibrarySection(
                     key: choice.sectionKey,
-                    title: SentimentMark.label(for: choice),
+                    title: choice.phrase,
                     items: group
                 )
             }
@@ -245,7 +250,7 @@ extension LibraryArrangement {
         if Set(items.map { year(of: $0.post.createdAt) }).count > 1 {
             available.append(.logged)
         }
-        if items.contains(where: { ComposerViewModel.RatingChoice(rating: $0.post.rating) != nil }) {
+        if items.contains(where: { Recommendation(rating: $0.post.rating) != nil }) {
             available.append(.rating)
         }
         if Set(items.compactMap(\.media.year).map(decadeLabel)).count > 1 {
@@ -258,14 +263,11 @@ extension LibraryArrangement {
     }
 }
 
-extension ComposerViewModel.RatingChoice {
-    /// The section key this choice groups under. Matches web's
-    /// `RatingChoice` strings so the two files describe the same cut.
+extension Recommendation {
+    /// The section key this tier groups under. The raw value is already the
+    /// same string web keys its sections by, so the two files describe the
+    /// same cut without a second table to keep in step.
     var sectionKey: String {
-        switch self {
-        case .love: "love"
-        case .like: "like"
-        case .dislike: "dislike"
-        }
+        rawValue
     }
 }

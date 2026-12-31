@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { FeedItemMenu } from "@/components/FeedItemMenu";
-import { SentimentMark } from "@/components/SentimentMark";
-import { ratingToChoice } from "@/lib/compose";
+import { RecommendationMark } from "@/components/RecommendationMark";
+import { ratingToRecommendation } from "@/lib/recommendation";
 import type { FeedPost } from "@/lib/feed";
 import { shortRelativeTime } from "@/lib/relativeTime";
 
@@ -36,7 +36,7 @@ interface FeedRowProps {
 export function FeedRow({ post, actions, overlay, viewerId = null }: FeedRowProps) {
   const authorName = post.author.displayName ?? post.author.username;
   // What they said about it, in the words they said it in — not a score.
-  const choice = ratingToChoice(post.rating);
+  const choice = ratingToRecommendation(post.rating);
   // "2023 · Celine Song" — whichever of year / creator is present.
   const metadata = [post.media.year?.toString(), post.media.primaryCreator]
     .filter((part): part is string => Boolean(part))
@@ -88,7 +88,7 @@ export function FeedRow({ post, actions, overlay, viewerId = null }: FeedRowProp
             // wider halo so a busy one cannot swallow it — the same pair that
             // rescued the bare glyphs. Written as a filter because two
             // drop-shadow utilities do not stack.
-            <SentimentMark
+            <RecommendationMark
               choice={choice}
               size={14}
               className="text-white

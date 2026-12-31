@@ -93,33 +93,118 @@ export function StarIcon({ filled = true, ...props }: FillableIconProps) {
   );
 }
 
-/** "Like" in the composer. Mirrors iOS's `hand.thumbsup`. */
+/**
+ * The one thumb. Every thumb icon below is this path at an angle, or two of
+ * it — so the five recommendation tiers are one drawing, not five.
+ *
+ * It was already written out twice before the scale grew to five, which is
+ * exactly the duplication rule 16 asks you to extract before copying again.
+ */
+const THUMB_PATH =
+  "M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.6-7.3a1 1 0 0 1 1.8.5V8h5.3a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.3 19H7";
+
+/**
+ * `strokeWidth` is pre-divided by any enclosing `scale`, because SVG scales
+ * the stroke along with the shape. A pair of thumbs at 0.58 would otherwise
+ * draw at a hairline while a single one drew at 1.8, and the pair would read
+ * as "fainter" rather than as "two".
+ */
+function Thumb({ strokeWidth = 1.8 }: { strokeWidth?: number }) {
+  return (
+    <path
+      d={THUMB_PATH}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinejoin="round"
+    />
+  );
+}
+
+/** Half the thumb's size, so two fit side by side, and its stroke upright. */
+const PAIR_SCALE = 0.58;
+const PAIR_STROKE = 1.8 / PAIR_SCALE;
+
+/**
+ * Two thumbs, side by side with a gap rather than overlapping.
+ *
+ * Overlapping would read better at display size and falls apart everywhere
+ * else: these are stroke-only outlines, so a pair that overlaps needs the
+ * front hand to occlude the back one, which needs either a fill in the page
+ * colour (wrong — the mark also sits on artwork, over a dark scrim) or a
+ * masked silhouette per instance.
+ *
+ * The gap does the job anyway, because legibility here never required
+ * resolving two hands. A single thumb is one mark filling the box; a pair is
+ * two smaller marks with air between them. Those silhouettes stay apart long
+ * after the fingers stop being readable, which is the distinction that has
+ * to survive — it is the one gating the Favorites prompt.
+ */
+function ThumbPair() {
+  return (
+    <>
+      <g transform={`translate(-0.44 5.43) scale(${PAIR_SCALE})`}>
+        <Thumb strokeWidth={PAIR_STROKE} />
+      </g>
+      <g transform={`translate(10.66 5.43) scale(${PAIR_SCALE})`}>
+        <Thumb strokeWidth={PAIR_STROKE} />
+      </g>
+    </>
+  );
+}
+
+/** "Worth It". Mirrors iOS's `hand.thumbsup`. */
 export function ThumbsUpIcon(props: IconProps) {
   return (
     <Svg {...props}>
-      <path
-        d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.6-7.3a1 1 0 0 1 1.8.5V8h5.3a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.3 19H7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.8}
-        strokeLinejoin="round"
-      />
+      <Thumb />
     </Svg>
   );
 }
 
-/** "Dislike" in the composer — the same shape, turned over. */
+/** "Not For Me" — the same shape, turned over. */
 export function ThumbsDownIcon(props: IconProps) {
   return (
     <Svg {...props}>
       <g transform="rotate(180 12 12)">
-        <path
-          d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.6-7.3a1 1 0 0 1 1.8.5V8h5.3a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.3 19H7"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.8}
-          strokeLinejoin="round"
-        />
+        <Thumb />
+      </g>
+    </Svg>
+  );
+}
+
+/**
+ * "Maybe" — the same shape again, a quarter turn.
+ *
+ * Thumb to the right rather than the left: the row reads left to right, and
+ * a thumb pointing back the way you came looks like a mistake. SF Symbols
+ * has no sideways thumb, so iOS rotates `hand.thumbsup` by the same 90°.
+ */
+export function ThumbsSidewaysIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <g transform="rotate(90 12 12)">
+        <Thumb />
+      </g>
+    </Svg>
+  );
+}
+
+/** "Don't Miss It". */
+export function DoubleThumbsUpIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <ThumbPair />
+    </Svg>
+  );
+}
+
+/** "Don't Bother". */
+export function DoubleThumbsDownIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <g transform="rotate(180 12 12)">
+        <ThumbPair />
       </g>
     </Svg>
   );

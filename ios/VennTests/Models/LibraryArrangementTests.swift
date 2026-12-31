@@ -122,17 +122,21 @@ struct LibraryArrangementTests {
     }
 
     @Test
-    func ordersRatingLovedLikedDislikedThenUnratedLast() {
+    func ordersRatingStrongestToWeakestThenUnratedLast() {
         let items = [
             Self.item("1", title: "None"),
-            Self.item("2", title: "Meh", rating: 1),
-            Self.item("3", title: "Good", rating: 3),
-            Self.item("4", title: "Great", rating: 5),
+            Self.item("2", title: "Awful", rating: 1),
+            Self.item("3", title: "Meh", rating: 2),
+            Self.item("4", title: "Fine", rating: 3),
+            Self.item("5", title: "Good", rating: 4),
+            Self.item("6", title: "Great", rating: 5),
         ]
         #expect(Self.shape(items, .rating) == [
-            ["Loved", "Great"],
-            ["Liked", "Good"],
-            ["Disliked", "Meh"],
+            ["Don't Miss It", "Great"],
+            ["Worth It", "Good"],
+            ["Maybe", "Fine"],
+            ["Not For Me", "Meh"],
+            ["Don't Bother", "Awful"],
             ["Unrated", "None"],
         ])
     }
@@ -143,7 +147,7 @@ struct LibraryArrangementTests {
             Self.item("1", title: "Great", rating: 5),
             Self.item("2", title: "Also", rating: 5),
         ]
-        #expect(Self.shape(items, .rating) == [["Loved", "Great", "Also"]])
+        #expect(Self.shape(items, .rating) == [["Don't Miss It", "Great", "Also"]])
     }
 
     @Test

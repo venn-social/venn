@@ -114,24 +114,28 @@ describe("arrangeLibrary", () => {
     ]);
   });
 
-  it("orders 'rating' loved, liked, disliked, then unrated last", () => {
+  it("orders 'rating' strongest to weakest, then unrated last", () => {
     const items = [
       item("none"),
-      item("meh", { rating: 1 }),
-      item("good", { rating: 3 }),
+      item("awful", { rating: 1 }),
+      item("meh", { rating: 2 }),
+      item("fine", { rating: 3 }),
+      item("good", { rating: 4 }),
       item("great", { rating: 5 })
     ];
     expect(shape(items, "rating")).toEqual([
-      ["Loved", "great"],
-      ["Liked", "good"],
-      ["Disliked", "meh"],
+      ["Don't Miss It", "great"],
+      ["Worth It", "good"],
+      ["Maybe", "fine"],
+      ["Not For Me", "meh"],
+      ["Don't Bother", "awful"],
       ["Unrated", "none"]
     ]);
   });
 
   it("omits a rating section nothing falls in", () => {
     const items = [item("great", { rating: 5 }), item("also", { rating: 5 })];
-    expect(shape(items, "rating")).toEqual([["Loved", "great", "also"]]);
+    expect(shape(items, "rating")).toEqual([["Don't Miss It", "great", "also"]]);
   });
 
   it("cuts 'released' into decades, newest first, undated last", () => {

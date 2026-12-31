@@ -26,50 +26,13 @@ final class ComposerViewModel {
 
     typealias ErrorReason = LoadErrorReason
 
-    /// The three-way sentiment rating the user can express.
-    /// Nil means the user tapped Skip — the post is logged without a rating.
-    enum RatingChoice: Equatable, Hashable, CaseIterable {
-        case love, like, dislike
-
-        var title: String {
-            switch self {
-            case .love: "Love"
-            case .like: "Like"
-            case .dislike: "Dislike"
-            }
-        }
-
-        var systemImage: String {
-            switch self {
-            case .love: "heart.fill"
-            case .like: "hand.thumbsup.fill"
-            case .dislike: "hand.thumbsdown.fill"
-            }
-        }
-
-        /// The row this choice writes. Nil means Skip — logged, unrated.
-        /// The single source of the mapping, so the composer and the rating
-        /// editor cannot drift. Mirrors web's `ratingToPost`.
-        static func postValues(for choice: RatingChoice?) -> (action: PostAction, rating: Double?) {
-            switch choice {
-            case .love: (.rated, 5.0)
-            case .like: (.rated, 3.0)
-            case .dislike: (.rated, 1.0)
-            case .none: (.logged, nil)
-            }
-        }
-
-        /// The choice a stored rating corresponds to, so an editor opens on
-        /// what the user actually said.
-        init?(rating: Double?) {
-            guard let rating else { return nil }
-            switch rating {
-            case 5...: self = .love
-            case 3...: self = .like
-            default: self = .dislike
-            }
-        }
-    }
+    // The rating vocabulary moved to ``Recommendation``.
+    //
+    // It was three cases and one mapping when it was nested here. It is now
+    // five tiers, two steps, a phrase apiece and a mark apiece, and it is
+    // read by the collection's arrangement, the importer and Year in Review,
+    // none of which compose anything — so it is a domain type rather than a
+    // detail of this view model.
 
     // MARK: - Observable state
 
@@ -78,8 +41,8 @@ final class ComposerViewModel {
 
     /// Non-nil once the user taps a search result and the detail sheet opens.
     var selectedCandidate: MediaCandidate?
-    /// The sentiment the user chose on the rating screen. Nil = Skip.
-    var ratingChoice: RatingChoice?
+    /// The tier the user chose on the rating screen. Nil = unrated.
+    var ratingChoice: Recommendation?
     /// Optional. Validated + sanitized on submit via `Sanitize.caption`.
     var caption = ""
     /// Whether to publish the log as a visible feed post (default on).
@@ -176,7 +139,7 @@ final class ComposerViewModel {
             return normalized
         }()
 
-        let (action, numericRating) = RatingChoice.postValues(for: ratingChoice)
+        let (action, numericRating) = Recommendation.postValues(for: ratingChoice)
 
         submitState = .submitting
         do {

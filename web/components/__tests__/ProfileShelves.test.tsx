@@ -342,7 +342,7 @@ describe("ProfileShelves arrangements", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Rating" }));
 
     expect(screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
-      "Loved",
+      "Don't Miss It",
       "Unrated"
     ]);
   });

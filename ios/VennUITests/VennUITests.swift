@@ -187,11 +187,17 @@ final class VennUITests: XCTestCase {
         let app = launchApp(extraArgs: ["-previewComposer"])
         XCTAssertTrue(app.staticTexts["Past Lives"].waitForExistence(timeout: 12))
 
-        let ratingTitle = app.staticTexts["How was it?"]
-        tapReliably(app.buttons["Log it"], until: ratingTitle)
-        XCTAssertTrue(ratingTitle.exists)
+        // Anchored on an accessibility identifier, not on the words. The
+        // rating screen now asks "Would you recommend it?" in two steps, and
+        // the wording of both steps is exactly the kind of copy that has
+        // broken this suite three times — see TECH_DEBT row 45.
+        let picker = app.otherElements["recommendation_picker"]
+        tapReliably(app.buttons["Log it"], until: picker)
+        XCTAssertTrue(picker.exists)
 
-        app.buttons["rating_chip_love"].tap()
+        // Two taps: the answer, then how strongly.
+        app.buttons["recommendation_answer_yes"].tap()
+        app.buttons["recommendation_tier_dontMiss"].tap()
         let done = app.staticTexts["composer_preview_done"]
         tapReliably(app.buttons["Finish"], until: done)
         XCTAssertTrue(done.exists)
