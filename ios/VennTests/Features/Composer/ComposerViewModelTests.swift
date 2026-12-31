@@ -44,7 +44,6 @@ struct ComposerViewModelTests {
         let viewModel = ComposerViewModel(service: FakeComposerService())
         viewModel.ratingChoice = .dontMiss
         viewModel.caption = "great film"
-        viewModel.postToFeed = false
 
         let candidate = makeCandidate()
         viewModel.pick(candidate)
@@ -52,7 +51,6 @@ struct ComposerViewModelTests {
         #expect(viewModel.selectedCandidate == candidate)
         #expect(viewModel.ratingChoice == nil)
         #expect(viewModel.caption.isEmpty)
-        #expect(viewModel.postToFeed == true)
         #expect(viewModel.submitState == .ready)
     }
 

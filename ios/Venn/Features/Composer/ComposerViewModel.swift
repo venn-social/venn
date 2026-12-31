@@ -45,8 +45,6 @@ final class ComposerViewModel {
     var ratingChoice: Recommendation?
     /// Optional. Validated + sanitized on submit via `Sanitize.caption`.
     var caption = ""
-    /// Whether to publish the log as a visible feed post (default on).
-    var postToFeed = true
     /// Whether this is one of the twelve that represent you.
     ///
     /// Separate from `ratingChoice`: the top tier is "I would not miss
@@ -134,7 +132,6 @@ final class ComposerViewModel {
         selectedCandidate = candidate
         ratingChoice = nil
         caption = ""
-        postToFeed = true
         starred = false
         favoritesPromptDismissed = false
         favoritesFullMessage = nil
