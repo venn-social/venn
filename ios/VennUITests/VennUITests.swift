@@ -191,12 +191,18 @@ final class VennUITests: XCTestCase {
         // rating screen now asks "Would you recommend it?" in two steps, and
         // the wording of both steps is exactly the kind of copy that has
         // broken this suite three times — see TECH_DEBT row 45.
-        let picker = app.otherElements["recommendation_picker"]
-        tapReliably(app.buttons["Log it"], until: picker)
-        XCTAssertTrue(picker.exists)
+        //
+        // On the first tile rather than on the picker itself: the picker is
+        // a plain VStack, and SwiftUI does not put a bare stack in the
+        // accessibility tree, so `otherElements["recommendation_picker"]`
+        // never resolves however the identifier is spelled. A tile is a
+        // Button, which does.
+        let firstAnswer = app.buttons["recommendation_answer_yes"]
+        tapReliably(app.buttons["Log it"], until: firstAnswer)
+        XCTAssertTrue(firstAnswer.exists)
 
         // Two taps: the answer, then how strongly.
-        app.buttons["recommendation_answer_yes"].tap()
+        firstAnswer.tap()
         app.buttons["recommendation_tier_dontMiss"].tap()
         let done = app.staticTexts["composer_preview_done"]
         tapReliably(app.buttons["Finish"], until: done)

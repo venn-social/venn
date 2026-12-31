@@ -269,9 +269,13 @@ private struct RatingView: View {
     /// different picture on every platform, cannot take a tint, and cannot be
     /// sized against the type beside them. So the two clients were showing
     /// different glyphs for the same three choices. They now share one mark.
+    /// No identifier on the picker itself. It is a plain stack, which
+    /// SwiftUI does not put in the accessibility tree, so one here resolves
+    /// to nothing and reads as a hook that exists — the UI test was written
+    /// against it and failed on the assertion rather than the flow. The
+    /// tiles carry their own, and those are Buttons.
     private var ratingSection: some View {
         RecommendationPicker(value: $viewModel.ratingChoice)
-            .accessibilityIdentifier("recommendation_picker")
     }
 
     // MARK: - Caption
