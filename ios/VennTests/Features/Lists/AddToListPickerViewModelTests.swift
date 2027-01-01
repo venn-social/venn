@@ -109,6 +109,87 @@ struct AddToListPickerViewModelTests {
         #expect(viewModel.working == nil)
     }
 
+    // MARK: - Quick create
+
+    @Test
+    func makingAListAlsoPutsTheItemInIt() async {
+        // The whole reason the control exists is the person who has never
+        // made a list. A new, empty list is the wrong outcome of a control
+        // whose job is to put this somewhere.
+        let service = FakeListsService(lists: [])
+        let viewModel = AddToListPickerViewModel(
+            ownerID: Self.ownerID,
+            mediaID: Self.mediaID,
+            service: service
+        )
+        await viewModel.load()
+
+        await viewModel.create(title: "for when life sucks")
+
+        #expect(service.created.map(\.title) == ["for when life sucks"])
+        #expect(service.created.map(\.ownerID) == [Self.ownerID])
+        #expect(service.addedLists == service.created.map(\.id))
+        #expect(service.addedPositions == [0])
+    }
+
+    @Test
+    func theNewListAppearsWithoutARefetch() async {
+        let service = FakeListsService(lists: [])
+        let viewModel = AddToListPickerViewModel(
+            ownerID: Self.ownerID,
+            mediaID: Self.mediaID,
+            service: service
+        )
+        await viewModel.load()
+
+        await viewModel.create(title: "girls night")
+
+        guard case let .loaded(lists) = viewModel.state else {
+            Issue.record("expected the panel to be showing lists")
+            return
+        }
+        #expect(lists.map(\.title) == ["girls night"])
+        #expect(viewModel.added.contains(lists[0].id))
+        // One listing, from the load — the new list is known, not fetched.
+        #expect(service.listedOwners.count == 1)
+    }
+
+    @Test
+    func aNameTheColumnWouldRejectNeverReachesTheServer() async {
+        let service = FakeListsService(lists: [])
+        let viewModel = AddToListPickerViewModel(
+            ownerID: Self.ownerID,
+            mediaID: Self.mediaID,
+            service: service
+        )
+        await viewModel.load()
+
+        await viewModel.create(title: "   ")
+
+        #expect(service.created.isEmpty)
+        #expect(viewModel.errorMessage == "Give the list a name.")
+    }
+
+    @Test
+    func aFailedCreateSaysSoAndLeavesNothingBehind() async {
+        let service = FakeListsService(lists: [])
+        let viewModel = AddToListPickerViewModel(
+            ownerID: Self.ownerID,
+            mediaID: Self.mediaID,
+            service: service
+        )
+        await viewModel.load()
+        service.error = AppError.network
+
+        await viewModel.create(title: "girls night")
+
+        #expect(viewModel.errorMessage == "Couldn't make that list.")
+        #expect(viewModel.creating == false)
+        if case let .loaded(lists) = viewModel.state {
+            #expect(lists.isEmpty)
+        }
+    }
+
     // MARK: - Fixtures
 
     private static let ownerID = UUID(
@@ -131,6 +212,13 @@ struct AddToListPickerViewModelTests {
     }
 }
 
+/// One list made through ``FakeListsService/createList(ownerID:title:description:isPublic:)``.
+struct CreatedList: Equatable {
+    let ownerID: UUID
+    let title: String
+    let id: UUID
+}
+
 /// Records what was written so tests can assert positions without a
 /// database. Set `error` to fail the next call.
 final class FakeListsService: ListServicing, @unchecked Sendable {
@@ -143,6 +231,10 @@ final class FakeListsService: ListServicing, @unchecked Sendable {
     var error: AppError?
     private(set) var listedOwners: [UUID] = []
     private(set) var addedPositions: [Int] = []
+    /// Every list made through ``createList``, so a test can assert the
+    /// name that was stored rather than the one that was typed.
+    private(set) var created: [CreatedList] = []
+    private(set) var addedLists: [UUID] = []
     private(set) var removed: [UUID] = []
     private(set) var reordered: [[UUID]] = []
 
@@ -186,20 +278,26 @@ final class FakeListsService: ListServicing, @unchecked Sendable {
     }
 
     func createList(
-        ownerID _: UUID,
-        title _: String,
+        ownerID: UUID,
+        title: String,
         description _: String?,
         isPublic _: Bool
     ) async throws -> UUID {
-        UUID()
+        if let error {
+            throw error
+        }
+        let id = UUID()
+        created.append(CreatedList(ownerID: ownerID, title: title, id: id))
+        return id
     }
 
     func deleteList(id _: UUID) async throws {}
 
-    func addItem(listID _: UUID, mediaID _: UUID, position: Int, note _: String?) async throws {
+    func addItem(listID: UUID, mediaID _: UUID, position: Int, note _: String?) async throws {
         if let error {
             throw error
         }
+        addedLists.append(listID)
         addedPositions.append(position)
     }
 

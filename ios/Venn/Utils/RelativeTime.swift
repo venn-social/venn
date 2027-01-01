@@ -21,4 +21,18 @@ enum RelativeTime {
         default: return "\(Int(elapsed / week))w"
         }
     }
+
+    /// The day something was logged, written out.
+    ///
+    /// ``short(from:now:)`` is right for a feed, where everything is recent
+    /// and the row has no space. It is wrong for "when did I log this": a
+    /// shelf holds years of things, and "68w" is not an answer to that
+    /// question.
+    ///
+    /// Deliberately no time of day. The hour you logged a film is noise;
+    /// the day is the thing people remember and the thing a year in review
+    /// counts by. Mirrors web's `loggedOnLabel`.
+    static func loggedOn(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.abbreviated).year())
+    }
 }

@@ -45,8 +45,36 @@ final class ComposerViewModel {
     var ratingChoice: Recommendation?
     /// Optional. Validated + sanitized on submit via `Sanitize.caption`.
     var caption = ""
-    /// Whether to publish the log as a visible feed post (default on).
-    var postToFeed = true
+    /// Whether this is one of the twelve that represent you.
+    ///
+    /// Separate from `ratingChoice`: the top tier is "I would not miss
+    /// this" and Favorites is "this is me", and collapsing them would make
+    /// the cap meaningless. Written after the log lands, not with it.
+    var starred = false
+    /// Whether the Favorites nudge has been waved off for this composition.
+    ///
+    /// Its own flag rather than reusing `starred`, so "no" hides the
+    /// question without also meaning "never" — the control below the
+    /// question stays available either way.
+    var favoritesPromptDismissed = false
+    /// Said when the log landed but Favorites had no room left. The log is
+    /// still written; only the star was refused.
+    private(set) var favoritesFullMessage: String?
+    /// The log this person already has for the picked title, if any.
+    ///
+    /// ``log`` is an upsert on (author, media), so logging something twice
+    /// replaces the first log rather than adding a second. That used to
+    /// happen with nothing on screen to say so — see ``RelogNotice``.
+    private(set) var existingLog: ExistingLog?
+
+    /// Whether to put the Favorites question on screen.
+    ///
+    /// Only the top tier earns it. A nudge and not a gate: the control
+    /// stays available whatever you answer, because something you merely
+    /// called Worth It can still be a favourite.
+    var showsFavoritesPrompt: Bool {
+        ratingChoice == .dontMiss && !starred && !favoritesPromptDismissed
+    }
 
     /// The catalog row the last successful submit wrote to, so the
     /// confirmation step can offer to add it to a list without looking it
@@ -104,10 +132,45 @@ final class ComposerViewModel {
         selectedCandidate = candidate
         ratingChoice = nil
         caption = ""
-        postToFeed = true
+        starred = false
+        favoritesPromptDismissed = false
+        favoritesFullMessage = nil
+        existingLog = nil
         submitState = .ready
         // A stale id here would offer to add the *previous* thing to a list.
         loggedMediaID = nil
+    }
+
+    /// Open the composer on what is already stored for the picked title.
+    ///
+    /// Writes only into fields still untouched, because this is a round
+    /// trip and the note field is focusable the whole time — arriving a
+    /// moment later and overwriting what somebody had started typing would
+    /// be the same silent loss this is here to stop.
+    ///
+    /// A failure is deliberately quiet: not knowing about a previous log
+    /// costs the old rating, which is bad, but blocking the log costs the
+    /// new one as well, which is worse. Nothing about the composer changes
+    /// except that it cannot warn.
+    func loadExistingLog(authorID: UUID) async {
+        guard let candidate = selectedCandidate else { return }
+        guard let found = try? await service.existingLog(
+            authorID: authorID,
+            candidate: candidate
+        ) else { return }
+        // The pick may have moved on while this was in flight.
+        guard selectedCandidate?.id == candidate.id else { return }
+
+        existingLog = found
+        if ratingChoice == nil {
+            ratingChoice = found.recommendation
+        }
+        if caption.isEmpty {
+            caption = found.caption ?? ""
+        }
+        if !starred {
+            starred = found.hallPosition != nil
+        }
     }
 
     /// Put a catalog result into `public.media` and return its row id,
@@ -118,6 +181,33 @@ final class ComposerViewModel {
     /// push until the row exists. Idempotent on (source, external id).
     func upsertMedia(_ candidate: MediaCandidate) async throws -> UUID {
         try await service.upsertMedia(candidate: candidate)
+    }
+
+    /// The catalog row for `candidate`, ready to push onto a navigation
+    /// stack, or nil if it could not be written.
+    ///
+    /// "What is this" is the question that comes before "how was it", and a
+    /// search result had no way to answer it: the only thing a row could do
+    /// was open the log form. A catalog result has no row in `public.media`
+    /// and therefore no page, which is why — so the row is created on the
+    /// way, with the same idempotent call logging would make moments later.
+    ///
+    /// The cost is catalog rows for things people looked at and never
+    /// logged. The page is worth more than that is worth avoiding; web made
+    /// the same trade in `useOpenCandidate`.
+    func mediaForDetail(_ candidate: MediaCandidate) async -> Media? {
+        guard let id = try? await upsertMedia(candidate) else { return nil }
+        return Media(
+            id: id,
+            kind: candidate.kind,
+            title: candidate.title,
+            year: candidate.year,
+            primaryCreator: candidate.primaryCreator,
+            coverURL: candidate.coverURL,
+            externalID: candidate.externalID,
+            externalSource: candidate.externalSource,
+            createdAt: Date()
+        )
     }
 
     /// Deselect — returns the UI to the search results list.
@@ -151,6 +241,20 @@ final class ComposerViewModel {
                 caption: sanitizedCaption
             )
             loggedMediaID = post.mediaID
+            // After the log, not with it: a free slot has to be found and
+            // the shelf can be full, which is a thing to say rather than a
+            // thing to fail the log over. Saved rows are refused by the
+            // database, so only a log goes through.
+            if starred, action != .saved {
+                let placed = try await service.addToFavorites(
+                    authorID: authorID,
+                    mediaID: post.mediaID,
+                    action: action
+                )
+                if placed.full {
+                    favoritesFullMessage = "Logged, but \(FavoritesShelf.full.lowercased())."
+                }
+            }
             submitState = .submitted
         } catch let error as AppError {
             submitState = .error(LoadErrorReason(error))
@@ -192,27 +296,35 @@ final class ComposerViewModel {
 
     // MARK: - Private helpers
 
+    /// Ask each kind's catalog, then rank the answers into one list.
+    ///
+    /// Results used to be appended in *completion* order — `withTaskGroup`
+    /// yields whichever request finished first — so the same search put its
+    /// results in a different order depending on which network call won the
+    /// race. Each group now keeps the slot its kind was asked in, and
+    /// ``CandidateRanking`` decides the order from the query and each
+    /// catalog's own ranking. See `web/lib/candidateRanking.ts`.
     private func performSearch(query: String, kinds: [MediaKind]) async {
         do {
             if kinds.count == 1, let kind = kinds.first {
                 let results = try await service.search(query: query, kind: kind, page: 1)
-                searchState = .results(results)
+                searchState = .results(CandidateRanking.rank(query: query, groups: [results]))
             } else {
-                // Run each kind's search in parallel; per-kind failures yield empty results
-                // rather than aborting the whole "All" search.
-                var merged: [MediaCandidate] = []
+                // Per-kind failures yield empty results rather than
+                // aborting the whole "All" search.
+                var groups = [[MediaCandidate]](repeating: [], count: kinds.count)
                 let svc = service
-                await withTaskGroup(of: [MediaCandidate].self) { group in
-                    for kind in kinds {
+                await withTaskGroup(of: (Int, [MediaCandidate]).self) { group in
+                    for (index, kind) in kinds.enumerated() {
                         group.addTask {
-                            await (try? svc.search(query: query, kind: kind, page: 1)) ?? []
+                            await (index, (try? svc.search(query: query, kind: kind, page: 1)) ?? [])
                         }
                     }
-                    for await results in group {
-                        merged.append(contentsOf: results)
+                    for await (index, results) in group {
+                        groups[index] = results
                     }
                 }
-                searchState = .results(merged)
+                searchState = .results(CandidateRanking.rank(query: query, groups: groups))
             }
         } catch let error as AppError {
             searchState = .error(LoadErrorReason(error))

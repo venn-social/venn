@@ -8,15 +8,34 @@ import { ChevronLeftIcon, StarIcon } from "@/components/Icon";
 import { searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { SearchPanel } from "@/components/SearchPanel";
 import { RecommendationPicker } from "@/components/RecommendationPicker";
+import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
-import { createPost, isRateLimited, upsertMedia } from "@/lib/compose";
+import {
+  createPost,
+  fetchExistingLog,
+  isRateLimited,
+  upsertMedia,
+  type ExistingLog
+} from "@/lib/compose";
 import type { MediaKind } from "@/lib/media";
-import { recommendationToPost, type Recommendation } from "@/lib/recommendation";
+import {
+  ratingToRecommendation,
+  recommendationToPost,
+  type Recommendation
+} from "@/lib/recommendation";
 import { sanitizeCaption } from "@/lib/sanitize";
+import {
+  ADD_TO_FAVORITES,
+  FAVORITES,
+  FAVORITES_FULL,
+  IN_FAVORITES
+} from "@/lib/favoritesShelf";
 import { addToHall } from "@/lib/hallOfFame";
 import { saveCandidate, saveToWatchlist } from "@/lib/library";
+import { RELOG_EXPLANATION, RELOG_SUBMIT, relogHeading } from "@/lib/relog";
 import { wantLabel } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
+import { useOpenCandidate } from "@/lib/useOpenCandidate";
 
 /** The tab that owns a kind, for callers that arrive with one already. */
 function categoryForKind(kind: MediaKind): ExploreCategory {
@@ -54,6 +73,7 @@ export function Composer({
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const { open: openCandidate } = useOpenCandidate();
   // Read once as initial state rather than synced: Explorer links here with
   // a prefill, but after that the composer owns its own state.
   const [category, setCategory] = useState<ExploreCategory>(categoryForKind(initialKind));
@@ -65,8 +85,18 @@ export function Composer({
   const [caption, setCaption] = useState("");
   /** Put it on the profile as well as in the collection. */
   const [starred, setStarred] = useState(false);
+  /** Answered "not this one" for this composition. Reset with everything else. */
+  const [promptDismissed, setPromptDismissed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  /**
+   * The log this person already has for the picked title, if any.
+   *
+   * A post is one row per (author, media), so logging something twice
+   * replaces the first log rather than adding a second. That used to happen
+   * with nothing on screen to say so — see `@/lib/relog`.
+   */
+  const [existing, setExisting] = useState<ExistingLog | null>(null);
   /**
    * Results saved straight from the list, so each control can say so
    * without re-reading the shelf. Keyed by candidate id, which already
@@ -79,6 +109,58 @@ export function Composer({
   const [logged, setLogged] = useState<{ mediaId: string; action: "log" | "watchlist" } | null>(
     null
   );
+
+  /**
+   * Start a composition about `candidate`.
+   *
+   * Resets the form first. `setPicked` alone left the last thing's tier,
+   * note and star in place, so going back and picking something else
+   * carried an opinion over to a title nobody had said it about. The
+   * effect below then fills it in from what is actually stored, if
+   * anything is.
+   */
+  function choose(candidate: MediaCandidate) {
+    setPicked(candidate);
+    setExisting(null);
+    setRating(null);
+    setCaption("");
+    setStarred(false);
+    setPromptDismissed(false);
+    setError("");
+  }
+
+  /**
+   * Open the composer on what is already stored for this title.
+   *
+   * Writes only into fields still untouched, because the read is a round
+   * trip and the note box is focusable the whole time — arriving a moment
+   * later and overwriting what somebody had started typing would be the
+   * same silent loss this is here to stop.
+   *
+   * A failure is deliberately quiet: not knowing about a previous log
+   * costs the old rating, which is bad, but blocking the log costs the new
+   * one as well, which is worse.
+   */
+  useEffect(() => {
+    if (!picked) return;
+    let cancelled = false;
+
+    void fetchExistingLog(createClient(), { authorId: userId, candidate: picked })
+      .then((found) => {
+        if (cancelled || !found) return;
+        setExisting(found);
+        setRating((current) => current ?? ratingToRecommendation(found.rating));
+        setCaption((current) => (current === "" ? (found.caption ?? "") : current));
+        setStarred((current) => current || found.hallPosition !== null);
+      })
+      .catch(() => {
+        // Nothing to say. The composer still works; it just cannot warn.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [picked, userId]);
 
   /**
    * Save a result where it sits. No rating, no caption, no composer — you
@@ -134,7 +216,9 @@ export function Composer({
             return (json.candidates ?? []) as MediaCandidate[];
           })
         );
-        setCandidates(responses.flat());
+        // Ranked, not concatenated: four catalogs each answered
+        // separately, and the order they resolved in is not information.
+        setCandidates(rankCandidates(trimmed, responses));
         setError("");
       } catch (searchError) {
         setCandidates([]);
@@ -196,10 +280,10 @@ export function Composer({
         const placed = await addToHall(supabase, {
           authorId: userId,
           mediaId,
-          standing: { postId: "", action: postAction, hallPosition: null }
+          standing: { postId: "", action: postAction, rating: null, hallPosition: null }
         });
         if (placed.full) {
-          setError("Logged, but your profile already holds twelve — take one out to add this.");
+          setError(`Logged, but ${FAVORITES_FULL.toLowerCase()}.`);
         }
       }
 
@@ -250,7 +334,10 @@ export function Composer({
               // Back to a clean search for the next thing.
               setLogged(null);
               setPicked(null);
+              setExisting(null);
               setRating(null);
+              setStarred(false);
+              setPromptDismissed(false);
               setCaption("");
               setQuery("");
             }}
@@ -268,7 +355,10 @@ export function Composer({
       <div className="flex flex-col gap-4">
         <button
           type="button"
-          onClick={() => setPicked(null)}
+          onClick={() => {
+            setPicked(null);
+            setExisting(null);
+          }}
           aria-label="Back"
           className="-ml-1.5 self-start rounded-pill p-1.5 text-(--color-text-secondary) hover:text-(--color-text-primary)"
         >
@@ -277,7 +367,61 @@ export function Composer({
 
         <h1 className="text-xl font-semibold text-(--color-text-primary)">{picked.title}</h1>
 
+        {/* You have been here before.
+
+            Quiet rather than alarming: the form below is already filled in
+            with what is stored, so this is describing what you are looking
+            at, not warning you about something about to happen to it. A
+            modal would ask you to remember what you said, which is the
+            thing you arrived having forgotten. */}
+        {existing && (
+          <div
+            role="status"
+            className="flex flex-col gap-0.5 rounded-md border border-(--color-separator) bg-(--color-surface) p-3"
+          >
+            <p className="text-sm font-semibold text-(--color-text-primary)">
+              {relogHeading(existing.loggedAt)}
+            </p>
+            <p className="text-sm text-(--color-text-secondary)">{RELOG_EXPLANATION}</p>
+          </div>
+        )}
+
         <RecommendationPicker value={rating} onChange={setRating} />
+
+        {/* The question the top tier earns.
+
+            Picking "Don't Miss It" is the strongest thing you can say about a
+            thing, so it is the one moment worth asking whether this is also
+            one of the twelve that represent you. It is a nudge and not a gate:
+            the control below stays available whatever you answered, because
+            something you merely thought was Worth It can still be a favourite.
+
+            Dismissing it hides it for this composition only. Nothing is
+            written either way until Log. */}
+        {rating === "dontMiss" && !starred && !promptDismissed && (
+          <div className="flex flex-col gap-2 rounded-md border border-(--color-accent)/40 bg-(--color-accent)/5 p-3">
+            <p className="text-sm font-semibold text-(--color-text-primary)">
+              {`One of your ${FAVORITES}?`}
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setStarred(true)}
+                className="flex items-center gap-1.5 rounded-pill bg-(--color-accent) py-1.5 pl-2.5 pr-3.5 text-sm font-semibold text-(--color-on-accent)"
+              >
+                <StarIcon size={14} filled />
+                {ADD_TO_FAVORITES}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPromptDismissed(true)}
+                className="text-sm font-semibold text-(--color-text-secondary) hover:text-(--color-text-primary)"
+              >
+                Not this one
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Starring is a statement about you, not about the thing.
             It used to sit in the rating row, separated only by `ml-auto` —
@@ -300,7 +444,7 @@ export function Composer({
           }
         >
           <StarIcon size={16} filled={starred} />
-          {starred ? "On your profile" : "Add to your profile"}
+          {starred ? IN_FAVORITES : ADD_TO_FAVORITES}
         </button>
 
         <textarea
@@ -320,7 +464,7 @@ export function Composer({
             onClick={() => void submit("log")}
             className="rounded-pill bg-(--color-accent) px-4 py-2 font-semibold text-(--color-on-accent) disabled:opacity-50"
           >
-            {submitting ? "Saving…" : "Log"}
+            {submitting ? "Saving…" : existing ? RELOG_SUBMIT : "Log"}
           </button>
           <button
             type="button"
@@ -360,7 +504,11 @@ export function Composer({
 
       <CandidateList
         candidates={visibleCandidates}
-        onPick={setPicked}
+        onPick={choose}
+        // The row opens the form, so reading about something first needs
+        // its own control — "what is this" is the question that comes
+        // before "how was it", and the composer could not answer it.
+        onDetails={(candidate) => void openCandidate(candidate)}
         onSave={(candidate) => void save(candidate)}
         savedIds={savedCandidateIds}
         savingId={savingCandidateId}

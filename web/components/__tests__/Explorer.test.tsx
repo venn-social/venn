@@ -141,7 +141,7 @@ describe("Explorer", () => {
       target: { value: "past lives" }
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: /Past Lives/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Past Lives/ }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(push.mock.calls[0][0]).toBe("/media/media-uuid");
@@ -219,5 +219,18 @@ describe("Explorer saving", () => {
 
     await waitFor(() => expect(screen.getByText("Could not save that. Try again.")).toBeDefined());
     expect(screen.queryByRole("button", { name: "In Up Next" })).toBeNull();
+  });
+});
+
+describe("logging from Explorer", () => {
+  it("offers Log on every search result", async () => {
+    // Explorer's row opens the page, so saying you have seen something had
+    // nowhere to be triggered from.
+    render(<Explorer userId="viewer-1" />);
+    fireEvent.change(screen.getByPlaceholderText(/Search/), {
+      target: { value: "past lives" }
+    });
+
+    expect(await screen.findByRole("button", { name: "Log Past Lives" })).toBeDefined();
   });
 });

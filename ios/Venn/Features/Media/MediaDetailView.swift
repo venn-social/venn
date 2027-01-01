@@ -16,9 +16,19 @@ struct MediaDetailView: View {
     private var languageStore
     @Environment(SupabaseClientProvider.self)
     private var clientProvider
+    @Environment(AuthState.self)
+    private var authState
 
     @State private var viewModel: MediaDetailViewModel?
+    @State private var socialViewModel: MediaSocialViewModel?
+    /// Somebody whose standing was tapped, pushed onto whichever stack is
+    /// above this screen — which is this view's own when it was pushed, and
+    /// the sheet's when it was presented.
+    @State private var openedProfile: FriendStanding?
     @State private var composerViewModel: ComposerViewModel?
+    /// The cover report sheet, while it is open. Carries its own view-model
+    /// so one dismissal resets the whole pass.
+    @State private var coverReport: CoverReportViewModel?
 
     var body: some View {
         Screen(padding: EdgeInsets()) {
@@ -27,8 +37,27 @@ struct MediaDetailView: View {
                     MediaDetailHeader(
                         media: media,
                         detail: loadedDetail ?? .empty,
-                        onLog: logAction
+                        onLog: logAction,
+                        onReportCover: openCoverReport
                     )
+
+                    // Under the header and above the catalog's own copy:
+                    // what you and the people you follow made of it is a
+                    // more useful answer than a synopsis, and it is ours
+                    // rather than a provider's, so it never waits on the
+                    // network the way the sections below it do.
+                    if let sentence = socialViewModel?.yourSentence {
+                        Text(sentence)
+                            .font(Theme.Font.footnote)
+                            .foregroundStyle(Theme.Color.textSecondary)
+                    }
+
+                    if let socialViewModel {
+                        MediaFriendsSection(
+                            standings: socialViewModel.friends,
+                            kind: media.kind
+                        ) { openedProfile = $0 }
+                    }
 
                     enrichedSections
                 }
@@ -43,6 +72,12 @@ struct MediaDetailView: View {
             if let composerViewModel {
                 ComposerSheetView(viewModel: composerViewModel)
             }
+        }
+        .sheet(item: $coverReport) { reportViewModel in
+            CoverReportSheet(viewModel: reportViewModel) { coverReport = nil }
+        }
+        .navigationDestination(item: $openedProfile) { standing in
+            PublicProfileView(profile: standing.profile)
         }
         .task { await ensureLoaded() }
     }
@@ -109,6 +144,20 @@ struct MediaDetailView: View {
         return presentComposer
     }
 
+    /// Nil when nobody is signed in: `report_cover()` refuses an anonymous
+    /// call, so offering the control would be offering a dead end.
+    private var openCoverReport: (() -> Void)? {
+        guard case let .signedIn(session) = authState.status else { return nil }
+        return {
+            coverReport = CoverReportViewModel(
+                mediaID: media.id,
+                hasCover: media.coverURL != nil,
+                userID: session.user.id,
+                service: CoverReportService(client: clientProvider.client)
+            )
+        }
+    }
+
     private var loadedDetail: MediaDetail? {
         if case let .loaded(detail) = viewModel?.state {
             return detail
@@ -154,6 +203,12 @@ struct MediaDetailView: View {
     }
 
     private func ensureLoaded() async {
+        // The standings first, and not awaited together with the catalog
+        // read: they are two rows of our own and land in milliseconds,
+        // while the provider call is a network round trip that can time
+        // out. Chaining them would hold "you read this" behind a synopsis.
+        await ensureSocialLoaded()
+
         if viewModel == nil {
             let model = MediaDetailViewModel(
                 media: media,
@@ -162,6 +217,22 @@ struct MediaDetailView: View {
             viewModel = model
             await model.load()
         }
+    }
+
+    /// Signed out there is no "you" and no follow graph, so the whole
+    /// section is absent rather than empty.
+    private func ensureSocialLoaded() async {
+        guard socialViewModel == nil, case let .signedIn(session) = authState.status else {
+            return
+        }
+        let model = MediaSocialViewModel(
+            media: media,
+            viewerID: session.user.id,
+            favorites: FavoritesService(client: clientProvider.client),
+            social: MediaSocialService(client: clientProvider.client)
+        )
+        socialViewModel = model
+        await model.load()
     }
 }
 

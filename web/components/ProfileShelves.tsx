@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LibraryArrangementMenu } from "@/components/LibraryArrangementMenu";
+import { LibraryStats } from "@/components/LibraryStats";
 import { LibraryTile } from "@/components/LibraryTile";
 import { LogEditor } from "@/components/LogEditor";
 import { MediaKindFilter, type KindFilter } from "@/components/MediaKindFilter";
@@ -12,12 +13,21 @@ import {
   availableArrangements,
   type LibraryArrangement
 } from "@/lib/libraryArrangement";
-import { reorderHall } from "@/lib/hallOfFame";
+import { FAVORITES } from "@/lib/favoritesShelf";
+import {
+  FINISH_LABEL,
+  PROGRESS_EMPTY,
+  PROGRESS_SHELF,
+  startLabel
+} from "@/lib/progressShelf";
+import { removeFromHall, reorderHall } from "@/lib/hallOfFame";
 import {
   CaptionTooLongError,
+  finishItem,
   movedLibraryOrder,
   removeFromLibrary,
   reorderLibrary,
+  startItem,
   updatePostCaption,
   updatePostRating,
   type LibraryItem
@@ -26,7 +36,7 @@ import type { MediaKind } from "@/lib/media";
 import { SAVED_SHELF } from "@/lib/savedShelf";
 import { createClient } from "@/lib/supabase/client";
 
-type Shelf = "hall" | "collection" | "watchlist";
+type Shelf = "hall" | "progress" | "collection" | "watchlist";
 
 interface ProfileShelvesProps {
   /**
@@ -36,6 +46,12 @@ interface ProfileShelvesProps {
    * when they have not said.
    */
   hall?: LibraryItem[];
+  /**
+   * What is on the go. Like the starred handful, its tab only exists when
+   * it has something in it — nothing is put there from this screen, so an
+   * empty tab would be a dead end ahead of Collection.
+   */
+  progress?: LibraryItem[];
   collection: LibraryItem[];
   watchlist: LibraryItem[];
   /**
@@ -47,6 +63,12 @@ interface ProfileShelvesProps {
   emptyWatchlist: string;
   /** Only your own shelves get the remove control. */
   canEdit?: boolean;
+  /**
+   * Whose shelves these are. Only needed to take something out of
+   * Favorites, which is a column on a post rather than a shelf of its own
+   * and so is cleared by (author, media) rather than deleted by id.
+   */
+  ownerId?: string;
 }
 
 const COLLECTION_TABS: { shelf: Shelf; label: string }[] = [
@@ -65,24 +87,32 @@ const COLLECTION_TABS: { shelf: Shelf; label: string }[] = [
  */
 export function ProfileShelves({
   hall = [],
+  progress = [],
   collection,
   watchlist,
   emptyCollection,
   emptyWatchlist,
-  canEdit = false
+  canEdit = false,
+  ownerId
 }: ProfileShelvesProps) {
   const router = useRouter();
-  const tabs =
-    hall.length > 0
-      ? [{ shelf: "hall" as Shelf, label: "Starred" }, ...COLLECTION_TABS]
-      : COLLECTION_TABS;
+  // In the order a thing moves through them, backwards: what you chose,
+  // what you are doing, what you have done, what you mean to do. The two
+  // that can be absent are the two nothing on this screen fills.
+  const tabs: { shelf: Shelf; label: string }[] = [
+    ...(hall.length > 0 ? [{ shelf: "hall" as Shelf, label: FAVORITES }] : []),
+    ...(progress.length > 0
+      ? [{ shelf: "progress" as Shelf, label: PROGRESS_SHELF }]
+      : []),
+    ...COLLECTION_TABS
+  ];
   // Starts on the hall when there is one. Read once rather than synced: if
   // the last star is removed while you are looking at it, falling back is
   // handled below rather than by resetting state from an effect, which
   // React 19's set-state-in-effect rule rejects.
   const [chosen, setChosen] = useState<Shelf | null>(null);
   const shelf: Shelf =
-    chosen && (chosen !== "hall" || hall.length > 0)
+    chosen && tabs.some((tab) => tab.shelf === chosen)
       ? chosen
       : hall.length > 0
         ? "hall"
@@ -108,10 +138,19 @@ export function ProfileShelves({
    */
   const [movingId, setMovingId] = useState<string | null>(null);
 
-  const items = shelf === "hall" ? hall : shelf === "collection" ? collection : watchlist;
-  // The hall has no empty state: its tab only exists when it has items, so
-  // there is no way to arrive at an empty one.
-  const emptyMessage = shelf === "watchlist" ? emptyWatchlist : emptyCollection;
+  // Looked up rather than chained. A two-way `shelf === "collection" ? … : …`
+  // is what sent Favorites to Up Next's covers the moment a third shelf
+  // existed, and a fourth makes that worse — the lookup cannot be wrong
+  // about one shelf while being right about the others.
+  const items: LibraryItem[] = { hall, progress, collection, watchlist }[shelf];
+  // Favorites and Now have no empty state: their tabs only exist when they
+  // have items, so there is no way to arrive at an empty one.
+  const emptyMessage: string = {
+    hall: emptyCollection,
+    progress: PROGRESS_EMPTY,
+    collection: emptyCollection,
+    watchlist: emptyWatchlist
+  }[shelf];
 
   useEffect(() => {
     if (!movingId) return;
@@ -176,14 +215,48 @@ export function ProfileShelves({
     }
   }
 
+  /**
+   * Take something off the shelf you are looking at.
+   *
+   * On Favorites that means clearing the star and leaving the log alone.
+   * Deleting the post would also take the title out of your collection,
+   * which is not what unstarring means — and it is unrecoverable, because
+   * the rating and the note go with it.
+   */
   async function handleRemove(item: LibraryItem) {
     setBusyId(item.id);
     try {
-      await removeFromLibrary(createClient(), item.id);
+      const client = createClient();
+      if (shelf === "hall" && ownerId) {
+        await removeFromHall(client, { authorId: ownerId, mediaId: item.media.id });
+      } else {
+        await removeFromLibrary(client, item.id);
+      }
       router.refresh();
     } catch {
       // The cover stays put. RLS refuses a delete that isn't the author's,
       // and a transient failure shouldn't look like the item vanished.
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * Move an item one step along: Up Next → Now → Collection.
+   *
+   * One handler rather than two, because the difference is a single call
+   * and the failure behaviour is identical. Both writes are guarded on the
+   * action they move *from*, so a shelf rendered a minute ago cannot demote
+   * a row another tab has since finished.
+   */
+  async function handleMove(item: LibraryItem, to: "started" | "logged") {
+    setBusyId(item.id);
+    try {
+      const client = createClient();
+      if (to === "started") await startItem(client, item.id);
+      else await finishItem(client, item.id);
+      router.refresh();
+    } catch {
+      // The cover stays put, on the shelf it is actually on.
       setBusyId(null);
     }
   }
@@ -273,6 +346,11 @@ export function ProfileShelves({
         />
       </div>
 
+      {/* Under the filter rather than over it: the filter is what decides
+          whether this is here at all, so it has to be the thing you reach
+          first. Narrowed to one kind it hides itself — see the component. */}
+      {kind === null && <LibraryStats items={items} />}
+
       {movingId && (
         // The mode has to announce itself. Picking "Reorder" out of a menu
         // and then finding every cover behaves differently is otherwise a
@@ -321,6 +399,25 @@ export function ProfileShelves({
                       canEdit
                         ? [
                             { label: "Edit", onSelect: () => startEditing(item) },
+                            // The one step this shelf can take. Offered
+                            // where it means something and absent where it
+                            // does not, rather than shown disabled.
+                            ...(shelf === "watchlist"
+                              ? [
+                                  {
+                                    label: startLabel(item.media.kind),
+                                    onSelect: () => void handleMove(item, "started")
+                                  }
+                                ]
+                              : []),
+                            ...(shelf === "progress"
+                              ? [
+                                  {
+                                    label: FINISH_LABEL,
+                                    onSelect: () => void handleMove(item, "logged")
+                                  }
+                                ]
+                              : []),
                             ...(reorderable && ordered.length > 1
                               ? [{ label: "Reorder", onSelect: () => setMovingId(item.id) }]
                               : []),

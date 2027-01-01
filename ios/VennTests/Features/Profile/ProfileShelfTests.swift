@@ -23,8 +23,33 @@ struct ProfileShelfTests {
         #expect(ProfileShelf.watchlist.title == SavedShelf.name)
     }
 
+    /// The declaration order *is* the tab order, left to right.
+    ///
+    /// The two that can be absent come first, and that is the point: a
+    /// profile leads with what somebody likes, then what they are in the
+    /// middle of, and only then with the full record. Reordering the enum
+    /// silently reorders every profile on both platforms, which is why this
+    /// is pinned rather than left to read off the screen.
+    ///
+    /// This assertion said `[.collection, .watchlist]` until 2027-01-01 —
+    /// stale since Favorites shipped. It went unnoticed because the four
+    /// pull requests that changed it were stacked on each other, and the
+    /// workflows only run against `main`, so none of them ever ran.
     @Test
-    func allCasesOrderedCollectionThenWatchlist() {
-        #expect(ProfileShelf.allCases == [.collection, .watchlist])
+    func allCasesRunOptionalShelvesFirst() {
+        #expect(ProfileShelf.allCases == [.favorites, .inProgress, .collection, .watchlist])
+    }
+
+    @Test
+    func inProgressMapsToTheStartedAction() {
+        #expect(ProfileShelf.inProgress.actions == ["started"])
+    }
+
+    /// Favorites is the one shelf that is not an action at all — membership
+    /// is `posts.hall_position`, so it cannot be fetched by the same filter
+    /// as the other three, and nil is how it says so.
+    @Test
+    func favoritesIsNotSelectedByAction() {
+        #expect(ProfileShelf.favorites.actions == nil)
     }
 }

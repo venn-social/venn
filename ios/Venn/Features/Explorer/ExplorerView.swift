@@ -6,8 +6,9 @@ import SwiftUI
 ///     `ExplorerService`, as an image-forward cover grid. The "All" category
 ///     shows a search prompt instead.
 ///   - **Search** (non-empty query): live search against TMDB / OpenLibrary /
-///     MusicBrainz via `ComposerViewModel`; tapping a result opens the
-///     composer sheet to log or save the item.
+///     MusicBrainz via `ComposerViewModel`, ranked across kinds by
+///     ``CandidateRanking``; tapping a result opens its page, and the
+///     controls beside it log it or save it for later.
 ///
 /// The category picker controls both the browse kind and the search scope.
 struct ExplorerView: View {
@@ -213,11 +214,13 @@ struct ExplorerView: View {
                         ForEach(candidates) { candidate in
                             ExplorerSearchResultRow(
                                 candidate: candidate,
-                                onTap: { vm.pick(candidate) },
+                                onTap: { open(candidate) },
                                 onSave: viewerID.map { id in
                                     { Task { await vm.save(candidate: candidate, authorID: id) } }
                                 },
-                                isSaved: vm.savedCandidateIDs.contains(candidate.id)
+                                isSaved: vm.savedCandidateIDs.contains(candidate.id),
+                                onLog: { vm.pick(candidate) },
+                                isOpening: opening == candidate.id
                             )
                             .vennScrollDepth()
                         }
@@ -246,39 +249,23 @@ struct ExplorerView: View {
 
     /// Open a catalog result on its detail page.
     ///
-    /// Tapping a recommendation used to open the composer, which re-ran the
-    /// search you had just done and made you pick the same thing again
-    /// before you could read anything about it — two taps to answer "what
-    /// is this", which is the first question. Mirrors web's
-    /// `useOpenCandidate` (rule 17).
+    /// Both a recommendation card and the **i** on a search result land
+    /// here. Either used to open the composer, which answered "how was it"
+    /// to a question that was "what is this" — and in the search case
+    /// re-ran the search you had just done and made you pick the same
+    /// thing again. Mirrors web's `useOpenCandidate` (rule 17).
     ///
-    /// A catalog result has no row in `public.media` yet and so no detail
-    /// page to push, which is why it went to the composer at all.
-    /// `upsertMedia` is what logging would call moments later anyway and is
-    /// idempotent on (source, external id), so opening the same title twice
-    /// does not duplicate it. If the write fails we fall back to the
-    /// composer, which is the old behaviour and still better than a dead
-    /// tap.
+    /// If the catalog write fails we fall back to the composer, which is
+    /// the old behaviour and still better than a dead tap.
     private func open(_ candidate: MediaCandidate) {
         guard opening == nil, let composerViewModel else { return }
         opening = candidate.id
 
         Task {
             defer { opening = nil }
-            do {
-                let id = try await composerViewModel.upsertMedia(candidate)
-                path.append(Media(
-                    id: id,
-                    kind: candidate.kind,
-                    title: candidate.title,
-                    year: candidate.year,
-                    primaryCreator: candidate.primaryCreator,
-                    coverURL: candidate.coverURL,
-                    externalID: candidate.externalID,
-                    externalSource: candidate.externalSource,
-                    createdAt: Date()
-                ))
-            } catch {
+            if let media = await composerViewModel.mediaForDetail(candidate) {
+                path.append(media)
+            } else {
                 composerViewModel.pick(candidate)
             }
         }

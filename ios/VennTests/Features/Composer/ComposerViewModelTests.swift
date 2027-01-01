@@ -44,7 +44,6 @@ struct ComposerViewModelTests {
         let viewModel = ComposerViewModel(service: FakeComposerService())
         viewModel.ratingChoice = .dontMiss
         viewModel.caption = "great film"
-        viewModel.postToFeed = false
 
         let candidate = makeCandidate()
         viewModel.pick(candidate)
@@ -52,7 +51,6 @@ struct ComposerViewModelTests {
         #expect(viewModel.selectedCandidate == candidate)
         #expect(viewModel.ratingChoice == nil)
         #expect(viewModel.caption.isEmpty)
-        #expect(viewModel.postToFeed == true)
         #expect(viewModel.submitState == .ready)
     }
 
@@ -258,6 +256,10 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     var searchResult: Result<[MediaCandidate], Error> = .success([])
     var logResult: Result<Post, Error> = .failure(NotConfigured())
     var upsertResult: Result<UUID, Error> = .success(UUID())
+    /// What the shelf says when something is put on it. Default is room.
+    var favoritePlacement = FavoritePlacement(added: true, full: false)
+    /// Whether this title has been logged before. Default is no.
+    var existingLogResult: Result<ExistingLog?, Error> = .success(nil)
 
     private(set) var logCallCount = 0
     private(set) var searchCallCount = 0
@@ -267,9 +269,25 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     private(set) var lastAction: PostAction?
     private(set) var lastRating: Double??
     private(set) var lastCaption: String?
+    /// Every call to ``addToFavorites``, so a test can assert that the
+    /// composer wrote the star — and that it did not when nobody asked.
+    private(set) var favoriteCalls: [(mediaID: UUID, action: PostAction)] = []
 
-    func search(query _: String, kind _: MediaKind, page _: Int) async throws -> [MediaCandidate] {
+    /// Per-kind results, for an "All" search. A kind that is not listed
+    /// falls back to ``searchResult``.
+    var resultsByKind: [MediaKind: [MediaCandidate]] = [:]
+    /// How long a kind's catalog takes to answer, so a test can make the
+    /// slow one the catalog whose results must still come first.
+    var delaysByKind: [MediaKind: Duration] = [:]
+
+    func search(query _: String, kind: MediaKind, page _: Int) async throws -> [MediaCandidate] {
         searchCallCount += 1
+        if let delay = delaysByKind[kind] {
+            try? await Task.sleep(for: delay)
+        }
+        if let results = resultsByKind[kind] {
+            return results
+        }
         return try searchResult.get()
     }
 
@@ -296,6 +314,19 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
         lastRating = rating
         lastCaption = caption
         return try logResult.get()
+    }
+
+    func addToFavorites(
+        authorID _: UUID,
+        mediaID: UUID,
+        action: PostAction
+    ) async throws -> FavoritePlacement {
+        favoriteCalls.append((mediaID: mediaID, action: action))
+        return favoritePlacement
+    }
+
+    func existingLog(authorID _: UUID, candidate _: MediaCandidate) async throws -> ExistingLog? {
+        try existingLogResult.get()
     }
 
     private struct NotConfigured: Error {}

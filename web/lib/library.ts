@@ -18,6 +18,15 @@ export interface LibraryItem {
   /** The note, so the editor can open on what is actually stored. */
   caption: string | null;
   createdAt: Date;
+  /**
+   * Where this sits in Favorites, or null if it is not one.
+   *
+   * Carried on every library item, not just the Favorites shelf, because the
+   * collection wall badges its favourites with a star — you asked which ones
+   * you had marked, and the answer has to be visible on the wall itself
+   * rather than only on a separate tab.
+   */
+  hallPosition: number | null;
   media: Media;
 }
 
@@ -27,6 +36,13 @@ export interface LibraryItemRow {
   rating: number | null;
   caption: string | null;
   created_at: string;
+  /**
+   * Optional on the wire, required on the item. Every select asks for it, but
+   * a row built by hand or returned by an older cached query will not have
+   * it — and a missing favourite badge is the right failure there, not a
+   * crash. `toLibraryItem` coalesces it.
+   */
+  hall_position?: number | null;
   media: MediaRow;
 }
 
@@ -34,6 +50,21 @@ export interface LibraryItemRow {
 export const COLLECTION_ACTIONS: readonly PostAction[] = ["logged", "rated"];
 /** Things the user intends to consume. Mirrors ProfileService.watchlist. */
 export const WATCHLIST_ACTIONS: readonly PostAction[] = ["saved"];
+/**
+ * Things the user is part-way through. Mirrors ProfileService.inProgress.
+ *
+ * Its own action rather than a flag on `saved`, so the three shelves stay
+ * disjoint and nothing has to decide which of two columns to believe.
+ */
+export const PROGRESS_ACTIONS: readonly PostAction[] = ["started"];
+/**
+ * Everything that is not finished.
+ *
+ * What a promotion to `logged` is allowed to overwrite. Spelled out rather
+ * than written as `<> 'logged'` so that the next action added to the enum
+ * has to be considered rather than silently swept up.
+ */
+export const UNFINISHED_ACTIONS: readonly PostAction[] = ["saved", "started"];
 
 export function toLibraryItem(row: LibraryItemRow): LibraryItem | null {
   const media = toMedia(row.media);
@@ -45,6 +76,7 @@ export function toLibraryItem(row: LibraryItemRow): LibraryItem | null {
     rating: row.rating,
     caption: row.caption,
     createdAt: new Date(row.created_at),
+    hallPosition: row.hall_position ?? null,
     media
   };
 }
@@ -66,7 +98,7 @@ async function libraryItems(
 ): Promise<LibraryItem[]> {
   let query = client
     .from("posts")
-    .select("id, action, rating, caption, created_at, media!inner(*)")
+    .select("id, action, rating, caption, created_at, hall_position, media!inner(*)")
     .eq("author_id", userId)
     .in("action", actions as PostAction[]);
 
@@ -100,6 +132,14 @@ export function fetchWatchlist(
   kind?: MediaKind
 ): Promise<LibraryItem[]> {
   return libraryItems(client, userId, WATCHLIST_ACTIONS, kind);
+}
+
+export function fetchInProgress(
+  client: SupabaseClient,
+  userId: string,
+  kind?: MediaKind
+): Promise<LibraryItem[]> {
+  return libraryItems(client, userId, PROGRESS_ACTIONS, kind);
 }
 
 /**
@@ -236,15 +276,51 @@ export async function logFromFeed(
   );
   if (insertError) throw insertError;
 
-  // Only a watchlist row is promoted. The `action` filter is what protects
-  // an existing rating and caption; without it this is the old bug again.
+  // Only an unfinished row is promoted. The `action` filter is what
+  // protects an existing rating and caption; without it this is the old bug
+  // again. Both unfinished states count: something you are half-way through
+  // is exactly the thing you are most likely to log from the feed.
   const { error: promoteError } = await client
     .from("posts")
     .update({ action: "logged" as PostAction })
     .eq("author_id", options.authorId)
     .eq("media_id", options.mediaId)
-    .eq("action", "saved" as PostAction);
+    .in("action", UNFINISHED_ACTIONS as PostAction[]);
   if (promoteError) throw promoteError;
+}
+
+/**
+ * Up Next → Now. You have picked it up.
+ *
+ * Guarded on the action it is moving *from*, not just the row id: a shelf
+ * rendered a minute ago may be describing a row another tab has since
+ * moved, and a guard that fails is better than one that silently demotes a
+ * finished log back to in-progress.
+ */
+export async function startItem(client: SupabaseClient, postId: string): Promise<void> {
+  const { error } = await client
+    .from("posts")
+    .update({ action: "started" as PostAction })
+    .eq("id", postId)
+    .eq("action", "saved" as PostAction);
+  if (error) throw error;
+}
+
+/**
+ * Now → Collection. You got to the end.
+ *
+ * Leaves the rating alone. Most things are finished without an opinion
+ * worth recording, and the ones that are not are rated from the shelf they
+ * land on — wiping the column here would lose a rating somebody gave while
+ * they were part-way through.
+ */
+export async function finishItem(client: SupabaseClient, postId: string): Promise<void> {
+  const { error } = await client
+    .from("posts")
+    .update({ action: "logged" as PostAction })
+    .eq("id", postId)
+    .eq("action", "started" as PostAction);
+  if (error) throw error;
 }
 
 /**

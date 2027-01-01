@@ -1,7 +1,13 @@
 import SwiftUI
 
-/// A single row in the Explorer search results list. Tapping the row
-/// opens the composer sheet via the `onTap` callback.
+/// A single row in the Explorer search results list.
+///
+/// The row's own tap is the host's primary action, and the controls beside
+/// it are the ones that tap does not cover. In Explorer the tap opens the
+/// title's page — "what is this" is the question you came to a search with
+/// — so the row carries a **+** to log it instead. The list picker's tap
+/// adds to the list and carries neither. The kind glyph on the metadata
+/// line says which of the four kinds it is.
 ///
 /// The bookmark is the second half of the row. Saying "I want to read this"
 /// used to mean picking the result, waiting for the composer, and then
@@ -20,6 +26,14 @@ struct ExplorerSearchResultRow: View {
     /// save it for.
     var onSave: (() -> Void)?
     var isSaved = false
+    /// Log the result without leaving the list. Omitted where the tap
+    /// already logs it — the composer's own search — and where logging
+    /// makes no sense, as in the list picker.
+    var onLog: (() -> Void)?
+    /// True while the row's tap is still working. Explorer has to write a
+    /// catalog row before there is a page to push, so the tap is not
+    /// instant and the row would otherwise look dead.
+    var isOpening = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -32,6 +46,21 @@ struct ExplorerSearchResultRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .disabled(isOpening)
+            .opacity(isOpening ? 0.5 : 1)
+
+            if let onLog {
+                Button(action: onLog) {
+                    Image(systemName: "plus")
+                        .font(.body)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .frame(width: 40, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Log \(candidate.title)")
+                .accessibilityIdentifier("candidate_log")
+            }
 
             if let onSave {
                 Button(action: onSave) {
@@ -40,7 +69,7 @@ struct ExplorerSearchResultRow: View {
                         .foregroundStyle(
                             isSaved ? Theme.Color.accent : Theme.Color.textSecondary
                         )
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -60,6 +89,15 @@ struct ExplorerSearchResultRow: View {
         .background(Theme.Color.surface, in: .rect(cornerRadius: Theme.Radius.sm))
     }
 
+    /// Creator and year, or the kind's own noun when the catalog gave
+    /// neither — a line that says "book" beats an empty one. Mirrors the
+    /// `metadata || kindNoun(kind)` in web's `CandidateList`.
+    private var metadata: String {
+        [candidate.primaryCreator, candidate.year.map(String.init)]
+            .compactMap(\.self)
+            .joined(separator: " · ")
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
             Text(candidate.title)
@@ -67,23 +105,20 @@ struct ExplorerSearchResultRow: View {
                 .foregroundStyle(Theme.Color.textPrimary)
                 .lineLimit(1)
 
-            HStack(spacing: 4) {
-                if let creator = candidate.primaryCreator {
-                    Text(creator)
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                        .lineLimit(1)
-                }
-                if let year = candidate.year {
-                    if candidate.primaryCreator != nil {
-                        Text("·")
-                            .font(Theme.Font.caption)
-                            .foregroundStyle(Theme.Color.textSecondary)
-                    }
-                    Text(verbatim: "\(year)")
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                }
+            HStack(spacing: 5) {
+                // Which of the four this is. An "All" search mixes them and
+                // the covers do not say: a film poster and a book jacket
+                // are both a portrait rectangle with a title on it, and at
+                // thumbnail size a sleeve and a paperback are the same
+                // picture. Mirrors web's `MediaKindIcon`.
+                Image(systemName: candidate.kind.systemImage)
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .accessibilityLabel(candidate.kind.displayName)
+                Text(metadata.isEmpty ? candidate.kind.displayName : metadata)
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(Theme.Color.textSecondary)
+                    .lineLimit(1)
             }
         }
     }
@@ -143,6 +178,23 @@ struct ExplorerSearchResultRow: View {
             onTap: {},
             onSave: {},
             isSaved: true
+        )
+        // Explorer's shape: the tap opens the page, so the row logs from
+        // the **+** beside it.
+        ExplorerSearchResultRow(
+            candidate: MediaCandidate(
+                title: "Severance",
+                primaryCreator: "Dan Erickson",
+                year: 2022,
+                coverURL: nil,
+                overview: nil,
+                externalID: "95396",
+                externalSource: .tmdb,
+                kind: .show
+            ),
+            onTap: {},
+            onSave: {},
+            onLog: {}
         )
     }
     .padding()

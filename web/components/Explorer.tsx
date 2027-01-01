@@ -5,6 +5,7 @@ import { CandidateList } from "@/components/CandidateList";
 import { browseKindFor, searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { ProfileRow } from "@/components/ProfileRow";
 import { SearchPanel } from "@/components/SearchPanel";
+import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
 import { isRateLimited } from "@/lib/compose";
 import { saveCandidate } from "@/lib/library";
@@ -30,7 +31,7 @@ interface ExplorerProps {
 
 /** Ports ExplorerView.swift: category chips over a search field. */
 export function Explorer({ shelves = [], userId }: ExplorerProps) {
-  const { open: openCandidate } = useOpenCandidate();
+  const { open: openCandidate, log: logCandidate, openingId } = useOpenCandidate();
   const [category, setCategory] = useState<ExploreCategory>("all");
   const [query, setQuery] = useState("");
   const [people, setPeople] = useState<UserProfile[]>([]);
@@ -101,7 +102,15 @@ export function Explorer({ shelves = [], userId }: ExplorerProps) {
               )
             )
           );
-          setCandidates(responses.flatMap((json) => json.candidates ?? []));
+          // Ranked, not concatenated — see `rankCandidates`. Explorer runs
+          // the same four requests as the composer and had the same
+          // "every film, then every book" order.
+          setCandidates(
+            rankCandidates(
+              term,
+              responses.map((json) => (json.candidates ?? []) as MediaCandidate[])
+            )
+          );
           setPeople([]);
         }
       } catch {
@@ -183,6 +192,11 @@ export function Explorer({ shelves = [], userId }: ExplorerProps) {
         <CandidateList
           candidates={visibleCandidates}
           onPick={(c) => void openCandidate(c)}
+          // The row opens the page, so logging needs its own control —
+          // reading about something and saying you have seen it are
+          // different intentions and Explorer only offered the first.
+          onLog={logCandidate}
+          openingId={openingId}
           onSave={(c) => void save(c)}
           savedIds={savedIds}
           savingId={savingId}

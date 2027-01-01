@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createList } from "@/lib/lists";
+import { LIST_TITLE_LIMIT, validateListTitle } from "@/lib/listTitle";
 import { normalise } from "@/lib/sanitize";
 import { createClient } from "@/lib/supabase/client";
 import { FIELD_CLASS } from "@/lib/formField";
 
-const TITLE_LIMIT = 60;
 const DESCRIPTION_LIMIT = 500;
 
 /** Mirrors lists_title_length / lists_description_length. */
@@ -23,15 +23,12 @@ export function CreateListForm({ userId }: { userId: string }) {
     event.preventDefault();
     setError("");
 
-    const cleanTitle = normalise(title);
-    if (cleanTitle.length === 0) {
-      setError("Give the list a name.");
+    const checked = validateListTitle(title);
+    if (!checked.ok) {
+      setError(checked.error);
       return;
     }
-    if (cleanTitle.length > TITLE_LIMIT) {
-      setError(`Names max out at ${TITLE_LIMIT} characters.`);
-      return;
-    }
+    const cleanTitle = checked.title;
 
     const cleanDescription = normalise(description);
     if (cleanDescription.length > DESCRIPTION_LIMIT) {
@@ -66,6 +63,7 @@ export function CreateListForm({ userId }: { userId: string }) {
       <input
         type="text"
         value={title}
+        maxLength={LIST_TITLE_LIMIT}
         onChange={(event) => setTitle(event.target.value)}
         placeholder="List name"
         className={FIELD_CLASS}

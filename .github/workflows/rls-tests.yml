@@ -98,3 +98,34 @@ jobs:
           psql -h localhost -U postgres -d recommendation_feed_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/recommendation_feed_rls_test.sql
+
+      # Two migration files on purpose: an enum value cannot be used in the
+      # transaction that adds it, and psql autocommits each statement, which
+      # is what makes applying them in order here equivalent to `db push`.
+      - name: In-progress action
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c 'create database in_progress_test'
+          sudo cp supabase/migrations/20270101090000_post_action_started.sql /mig.sql
+          sudo cp supabase/migrations/20270101090100_started_weighs_less_than_finished.sql /mig2.sql
+          psql -h localhost -U postgres -d in_progress_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/in_progress_test.sql
+
+      # Everything report_cover() refuses: somebody else's upload, an upload
+      # that isn't there, an unknown reason, a second report from the same
+      # person — plus the adoption rule, which is the whole feature, and the two
+      # hardening migrations: an adopted upload is immutable, and the bucket
+      # does not list itself.
+      - name: Cover reports
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c 'create database cover_reports_test'
+          sudo cp supabase/migrations/20270101140000_cover_reports.sql /mig.sql
+          sudo cp supabase/migrations/20270101150000_cover_uploads_are_immutable.sql /mig2.sql
+          sudo cp supabase/migrations/20270101160000_covers_are_not_a_directory.sql /mig3.sql
+          psql -h localhost -U postgres -d cover_reports_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/cover_reports_test.sql

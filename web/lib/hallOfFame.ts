@@ -22,12 +22,15 @@ export const HALL_CAPACITY = 12;
 export interface MediaStanding {
   postId: string;
   action: PostAction;
+  /** Null when logged without one, which is its own answer. */
+  rating: number | null;
   hallPosition: number | null;
 }
 
 interface StandingRow {
   id: string;
   action: PostAction;
+  rating: number | null;
   hall_position: number | null;
 }
 
@@ -44,7 +47,7 @@ export async function fetchMediaStanding(
 ): Promise<MediaStanding | null> {
   const { data, error } = await client
     .from("posts")
-    .select("id, action, hall_position")
+    .select("id, action, rating, hall_position")
     .eq("author_id", options.userId)
     .eq("media_id", options.mediaId)
     .maybeSingle();
@@ -53,7 +56,12 @@ export async function fetchMediaStanding(
   if (!data) return null;
 
   const row = data as StandingRow;
-  return { postId: row.id, action: row.action, hallPosition: row.hall_position };
+  return {
+    postId: row.id,
+    action: row.action,
+    rating: row.rating,
+    hallPosition: row.hall_position
+  };
 }
 
 /**
@@ -66,7 +74,7 @@ export async function fetchMediaStanding(
 export async function fetchHall(client: SupabaseClient, userId: string): Promise<LibraryItem[]> {
   const { data, error } = await client
     .from("posts")
-    .select("id, action, rating, caption, created_at, media!inner(*)")
+    .select("id, action, rating, caption, created_at, hall_position, media!inner(*)")
     .eq("author_id", userId)
     .not("hall_position", "is", null)
     .order("hall_position", { ascending: true });

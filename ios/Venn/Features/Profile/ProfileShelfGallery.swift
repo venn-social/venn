@@ -25,6 +25,11 @@ struct ProfileShelfGallery: View {
     var canEdit = false
     var onEdit: ((LibraryItem) -> Void)?
     var onRemove: ((LibraryItem) -> Void)?
+    /// The one step this shelf can take: Up Next → Now → Collection. Nil
+    /// on the shelves where there is nowhere to move to, so the entry is
+    /// absent rather than shown disabled.
+    var move: ShelfMove?
+    var onMove: ((LibraryItem) -> Void)?
     /// Called with the settled order after a drop.
     var onReorder: (([UUID]) -> Void)?
 
@@ -115,6 +120,11 @@ struct ProfileShelfGallery: View {
     private func menu(for item: LibraryItem) -> some View {
         if canEdit {
             Button("Edit", systemImage: "pencil") { onEdit?(item) }
+            if let move, let onMove {
+                Button(move.label(for: item.media.kind), systemImage: move.systemImage) {
+                    onMove(item)
+                }
+            }
             Button("Remove", systemImage: "trash", role: .destructive) { onRemove?(item) }
         }
     }
@@ -127,6 +137,33 @@ struct ProfileShelfGallery: View {
             height: 150,
             cornerRadius: Theme.Radius.md
         )
+        .overlay(alignment: .bottomLeading) {
+            favoriteBadge(for: item)
+        }
+    }
+
+    /// A star in the corner of anything that is a favourite.
+    ///
+    /// Asked for directly — "a heart icon in the corners of favourites on the
+    /// image wall" — and drawn as a ★ rather than a ♥ because the star is what
+    /// Favorites means now (``FavoritesShelf``). A heart here would have put
+    /// back the exact ambiguity the rating rework removed.
+    ///
+    /// Bottom-leading, because cover artwork is usually weighted towards the
+    /// top. White with two shadows, the same pair that rescued the marks on
+    /// feed artwork: a tight dark edge so a pale cover cannot wash it out, and
+    /// a wider halo so a busy one cannot swallow it.
+    @ViewBuilder
+    private func favoriteBadge(for item: LibraryItem) -> some View {
+        if item.post.hallPosition != nil {
+            Image(systemName: "star.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.9), radius: 1, y: 1)
+                .shadow(color: .black.opacity(0.55), radius: 3)
+                .padding(Theme.Spacing.xs)
+                .accessibilityLabel(FavoritesShelf.inShelf)
+        }
     }
 }
 

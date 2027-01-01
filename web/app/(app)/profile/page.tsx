@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EditableAvatar } from "@/components/EditableAvatar";
+import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileShelves } from "@/components/ProfileShelves";
 import { fetchHall } from "@/lib/hallOfFame";
-import { fetchCollection, fetchWatchlist } from "@/lib/library";
+import { fetchCollection, fetchInProgress, fetchWatchlist } from "@/lib/library";
+import { fetchListsFor } from "@/lib/lists";
 import { createClient } from "@/lib/supabase/server";
 import { fetchFollowCounts, fetchProfile } from "@/lib/profile";
 
@@ -36,12 +38,15 @@ export default async function ProfilePage() {
 
   // Shelves are non-critical: a failed library query should thin the page
   // out, not replace the whole profile with an error.
-  const [counts, collectionResult, watchlistResult, hall] = await Promise.all([
-    fetchFollowCounts(supabase, user.id),
-    fetchCollection(supabase, user.id).catch(() => []),
-    fetchWatchlist(supabase, user.id).catch(() => []),
-    fetchHall(supabase, user.id).catch(() => [])
-  ]);
+  const [counts, collectionResult, watchlistResult, progressResult, hall, lists] =
+    await Promise.all([
+      fetchFollowCounts(supabase, user.id),
+      fetchCollection(supabase, user.id).catch(() => []),
+      fetchWatchlist(supabase, user.id).catch(() => []),
+      fetchInProgress(supabase, user.id).catch(() => []),
+      fetchHall(supabase, user.id).catch(() => []),
+      fetchListsFor(supabase, user.id).catch(() => [])
+    ]);
 
   return (
     <main className="w-full mx-auto flex min-h-screen max-w-lg lg:max-w-4xl xl:max-w-6xl flex-col gap-4 px-4 py-8">
@@ -68,13 +73,17 @@ export default async function ProfilePage() {
 
       {profile.bio && <p className="text-(--color-text-primary)">{profile.bio}</p>}
 
+      <ProfileLists lists={lists} canEdit />
+
       <ProfileShelves
         hall={hall}
+        progress={progressResult}
         collection={collectionResult}
         watchlist={watchlistResult}
         emptyCollection="Nothing in your collection yet."
         emptyWatchlist="Nothing in Up Next yet."
         canEdit
+        ownerId={user.id}
       />
     </main>
   );

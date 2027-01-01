@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { FeedItemMenu } from "@/components/FeedItemMenu";
 import { RecommendationMark } from "@/components/RecommendationMark";
+import { feedVerb } from "@/lib/progressShelf";
 import { ratingToRecommendation } from "@/lib/recommendation";
 import type { FeedPost } from "@/lib/feed";
 import { shortRelativeTime } from "@/lib/relativeTime";
@@ -58,7 +59,9 @@ export function FeedRow({ post, actions, overlay, viewerId = null }: FeedRowProp
             <span className="font-semibold text-(--color-accent) group-hover:underline">
               {authorName}
             </span>{" "}
-            <span className="text-(--color-text-secondary)">{post.action}</span>
+            <span className="text-(--color-text-secondary)">
+              {feedVerb(post.action, post.media.kind)}
+            </span>
           </span>
         </Link>
         <span className="ml-auto text-[11px] text-(--color-text-secondary)">

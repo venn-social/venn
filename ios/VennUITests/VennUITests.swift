@@ -72,10 +72,20 @@ final class VennUITests: XCTestCase {
         // chips are in-screen buttons (not Tab taps), so this avoids the
         // tab-switching flake documented above.
         let app = launchApp(extraArgs: ["-previewExplorer"])
-        XCTAssertTrue(app.staticTexts["Search everything"].waitForExistence(timeout: 12))
+        XCTAssertTrue(
+            app.staticTexts["Search everything"].waitForExistence(timeout: 12),
+            "Explorer never mounted"
+        )
 
-        app.buttons["People"].tap()
-        XCTAssertTrue(app.staticTexts["Find your people"].waitForExistence(timeout: 5))
+        // `tapReliably`, not a bare tap: the category chips sit in a
+        // horizontally scrolling row that is still settling when Explorer
+        // first appears, and a tap that lands before the chip is hittable is
+        // swallowed without a trace. The five seconds this used to allow was
+        // also the tightest deadline in the whole suite, on the one step
+        // that has to survive that race.
+        let peoplePrompt = app.staticTexts["Find your people"]
+        tapReliably(app.buttons["People"], until: peoplePrompt)
+        XCTAssertTrue(peoplePrompt.exists, "People category never opened")
 
         // The official @venn account (created by the remove_demo_seed
         // migration) is the stable search anchor. The preview session is a
@@ -85,19 +95,28 @@ final class VennUITests: XCTestCase {
 
         // Official account arrives from people search; tap through.
         let row = app.staticTexts["@venn"]
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "@venn never came back from people search")
         row.firstMatch.tap()
 
         // Public profile: bio + the shelf tabs.
-        XCTAssertTrue(app.staticTexts["The official venn account."].waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["Collection"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.staticTexts["The official venn account."].waitForExistence(timeout: 30),
+            "The public profile never loaded"
+        )
+        XCTAssertTrue(
+            app.buttons["Collection"].waitForExistence(timeout: 10),
+            "The Collection tab is missing"
+        )
         // The shelf is called "Up Next" (`SavedShelf.name`). Both of these
         // match on visible copy, which is why the "Watchlist" rename left
         // them asserting words the app had stopped saying — and why they
         // went unnoticed: the job that runs them kept being starved of a
         // macOS runner. Tech-debt row 45 is the durable fix, which is to
         // query accessibility identifiers rather than labels.
-        XCTAssertTrue(app.buttons["Up Next"].exists)
+        XCTAssertTrue(
+            app.buttons["Up Next"].waitForExistence(timeout: 10),
+            "The Up Next tab is missing"
+        )
     }
 
     // The onboarding flow needs a session + writes, so it runs against the

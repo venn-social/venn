@@ -11,6 +11,7 @@ function media(overrides: Partial<Media> = {}): Media {
     year: 2020,
     primaryCreator: "Susanna Clarke",
     coverUrl: "https://example.test/piranesi.jpg",
+    coverPath: null,
     externalSource: "openlibrary" as const,
     externalId: "OL1W",
     ...overrides

@@ -11,6 +11,13 @@ struct FeedView: View {
     private var authState
 
     @State private var viewModel: FeedViewModel?
+    /// The post whose media is being filed. Held here rather than in the
+    /// row so the sheet survives the list recycling the row under it.
+    @State private var listing: FeedPost?
+    /// The title being read about, shown over the feed rather than pushed
+    /// on top of it. Held here for the same reason as ``listing``: the
+    /// sheet has to outlive the row that opened it.
+    @State private var opened: Media?
 
     /// The viewer, for likes and comments on the post detail screen.
     private var signedInUserID: UUID? {
@@ -48,6 +55,21 @@ struct FeedView: View {
                 // The write lands on a screen the reader is not looking at,
                 // so the confirmation is the only feedback there is.
                 .overlay(alignment: .bottom) { quickActionToast }
+                .sheet(item: $listing) { feedPost in
+                    if let viewerID = signedInUserID {
+                        AddToListSheet(
+                            ownerID: viewerID,
+                            mediaID: feedPost.media.id,
+                            mediaTitle: feedPost.media.title,
+                            service: ListService(client: clientProvider.client)
+                        ) {
+                            listing = nil
+                        }
+                    }
+                }
+                .sheet(item: $opened) { media in
+                    MediaDetailSheet(media: media) { opened = nil }
+                }
                 .toolbar(.hidden, for: .navigationBar)
                 .containerBackground(for: .navigation) {
                     Theme.Color.background
@@ -142,16 +164,22 @@ struct FeedView: View {
                 viewerID: viewerID,
                 info: viewModel.social(for: feedPost.id).likes,
                 commentCount: viewModel.social(for: feedPost.id).commentCount,
-                service: SocialService(client: clientProvider.client)
-            ) { action in
-                Task {
-                    await viewModel.performQuickAction(
-                        action,
-                        mediaID: feedPost.media.id,
-                        viewerID: viewerID
-                    )
-                }
-            }
+                service: SocialService(client: clientProvider.client),
+                // Labelled rather than trailing: with two closure
+                // parameters a trailing closure is one overload-resolution
+                // change away from binding to the wrong one.
+                onLibraryAction: { action in
+                    Task {
+                        await viewModel.performQuickAction(
+                            action,
+                            mediaID: feedPost.media.id,
+                            viewerID: viewerID
+                        )
+                    }
+                },
+                onAddToList: { listing = feedPost },
+                onOpenMedia: { opened = $0 }
+            )
         } else {
             FeedRow(feedPost: feedPost)
         }

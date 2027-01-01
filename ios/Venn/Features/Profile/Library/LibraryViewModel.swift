@@ -26,17 +26,33 @@ final class LibraryViewModel {
     func load() async {
         state = .loading
         do {
-            let items = switch shelf {
-            case .watchlist:
-                try await service.watchlist(for: userID, kind: kind)
-            case .collection:
-                try await service.collection(for: userID, kind: kind)
-            }
-            state = .loaded(items)
+            state = try await .loaded(items())
         } catch let error as AppError {
             state = .error(LoadErrorReason(error))
         } catch {
             state = .error(.unknown)
+        }
+    }
+
+    /// The shelf's contents.
+    ///
+    /// `.favorites` is deliberately not here. It is capped at twelve and
+    /// rendered in full on the profile, so it has no "see all" page to drill
+    /// into and no kind filter to apply — nothing builds a
+    /// ``LibraryDestination`` for it, and ``ProfileViewModel`` loads it
+    /// through ``FavoritesServicing`` instead. Asserted rather than quietly
+    /// empty, so that if something ever does route here it says so.
+    private func items() async throws -> [LibraryItem] {
+        switch shelf {
+        case .watchlist:
+            return try await service.watchlist(for: userID, kind: kind)
+        case .collection:
+            return try await service.collection(for: userID, kind: kind)
+        case .inProgress:
+            return try await service.inProgress(for: userID, kind: kind)
+        case .favorites:
+            assertionFailure("Favorites has no drill-down; ProfileViewModel loads it")
+            return []
         }
     }
 

@@ -62,7 +62,12 @@ final class ListAddViewModel {
             do {
                 let results = try await catalog.search(query: trimmed, kind: kind, page: 1)
                 guard !Task.isCancelled else { return }
-                searchState = .results(results)
+                // One kind, so there is nothing to interleave — but a title
+                // typed in full still deserves to be above things that
+                // merely share a word with it.
+                searchState = .results(
+                    CandidateRanking.rank(query: trimmed, groups: [results])
+                )
             } catch let error as AppError {
                 guard !Task.isCancelled else { return }
                 searchState = .error(LoadErrorReason(error))

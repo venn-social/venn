@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookmarkIcon, CheckIcon, StarIcon } from "@/components/Icon";
+import { ADD_TO_FAVORITES, IN_FAVORITES } from "@/lib/favoritesShelf";
 import { addToHall, removeFromHall, type MediaStanding } from "@/lib/hallOfFame";
 import { logFromFeed, removeFromLibrary, saveToWatchlist } from "@/lib/library";
 import type { MediaKind } from "@/lib/media";
@@ -33,7 +34,7 @@ type Slot = "log" | "watchlist" | "profile";
  * something and be meaning to. Moving between them asks first, because it
  * throws away the other state, and moving to the watchlist also drops the
  * title out of your profile (the database refuses to keep an unwatched
- * thing in a hall of things you loved). The profile is additive on top of a
+ * thing in your Favorites). Favorites is additive on top of a
  * log, so putting something there when it is already logged asks nothing.
  */
 export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: MediaActionsProps) {
@@ -72,7 +73,9 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
         } else {
           if (standing) await removeFromLibrary(client, standing.postId);
           await saveToWatchlist(client, { authorId: userId, mediaId });
-          setStanding({ postId: "", action: "saved", hallPosition: null });
+          // A watchlist row carries no rating by definition: you cannot
+          // have rated a thing you have not got to.
+          setStanding({ postId: "", action: "saved", rating: null, hallPosition: null });
         }
       } else if (slot === "log") {
         if (inCollection) {
@@ -80,7 +83,7 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           setStanding(null);
         } else {
           await logFromFeed(client, { authorId: userId, mediaId });
-          setStanding({ postId: "", action: "logged", hallPosition: null });
+          setStanding({ postId: "", action: "logged", rating: null, hallPosition: null });
         }
       } else if (inProfile) {
         await removeFromHall(client, { authorId: userId, mediaId });
@@ -91,7 +94,14 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           setError("Your profile already holds twelve. Take one out to add this.");
           return;
         }
-        setStanding({ postId: standing?.postId ?? "", action: "rated", hallPosition: 1 });
+        // Starring does not change what you said about it, so whatever
+        // rating was already there carries over.
+        setStanding({
+          postId: standing?.postId ?? "",
+          action: "rated",
+          rating: standing?.rating ?? null,
+          hallPosition: 1
+        });
       }
       // The server rendered this page's standing; re-read it rather than
       // trusting the optimistic shape, which does not know its own post id.
@@ -132,7 +142,7 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           <BookmarkIcon size={18} filled={onWatchlist} />
         </Control>
         <Control
-          label={inProfile ? "On your profile" : "Add to your profile"}
+          label={inProfile ? IN_FAVORITES : ADD_TO_FAVORITES}
           active={inProfile}
           disabled={busy}
           onClick={() => press("profile")}

@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Profile tab. Loads the signed-in user's profile from Supabase and renders
-/// the identity header, follow counts, primary actions, and a Collection /
-/// Watchlist cover gallery. Tapping a shelf opens the full, editable
-/// `LibraryListView`. Share is wired in a later pass.
+/// the identity header, follow counts, primary actions, and a Favorites /
+/// Collection / Up Next cover gallery. Tapping "See all" opens the full,
+/// editable `LibraryListView`. Share is wired in a later pass.
 struct ProfileView: View {
     @Environment(AuthState.self)
     private var authState
@@ -12,7 +12,11 @@ struct ProfileView: View {
 
     @State private var viewModel: ProfileViewModel?
     @State private var editViewModel: ProfileEditViewModel?
-    @State private var shelf: ProfileShelf = .collection
+    /// The tab you picked, if you picked one. Resolved through
+    /// ``ProfileSnapshot/startingShelf(preferring:)`` rather than stored
+    /// outright, so the profile can open on Favorites when there is one
+    /// without an effect writing state back on every load.
+    @State private var chosenShelf: ProfileShelf?
     @State private var kindFilter: MediaKind?
     /// How the wall is cut. Read through `arrangement(for:)` rather than
     /// used directly: narrowing to one kind can take the chosen
@@ -24,6 +28,13 @@ struct ProfileView: View {
     @State private var libraryDestination: LibraryDestination?
     @State private var followListDestination: FollowListDestination?
     @State private var showFollowRequests = false
+    /// The Lists screen, opened from the strip under the header. Presented
+    /// here rather than through `MainView`'s side menu so the profile owns
+    /// the one place lists are now visible from.
+    @State private var showLists = false
+    /// The list opened from the strip, pushed rather than presented — it is
+    /// a place, not a task.
+    @State private var openedList: UserList?
     /// Why the last edit did not land. The sheet stays open behind it, so
     /// nothing typed is lost to a failed write.
     @State private var editError: String?
@@ -51,6 +62,15 @@ struct ProfileView: View {
                 .navigationDestination(for: Media.self) { media in
                     MediaDetailView(media: media)
                 }
+                // By item rather than by value: this stack has no path
+                // binding, and a list is reached from exactly one control.
+                .navigationDestination(item: $openedList) { list in
+                    ListDetailView(
+                        list: list,
+                        viewerID: list.ownerID,
+                        service: ListService(client: clientProvider.client)
+                    )
+                }
                 .sheet(item: $editingItem) { item in
                     LogEditSheet(item: item) { action, rating, caption in
                         Task { await saveEdit(item, action: action, rating: rating, caption: caption) }
@@ -73,6 +93,7 @@ struct ProfileView: View {
                         Text(editError ?? "")
                     }
                 }
+                .sheet(isPresented: $showLists) { ListsView() }
                 .navigationDestination(isPresented: $showFollowRequests) {
                     if case let .loaded(snapshot) = viewModel?.state {
                         FollowRequestsView(viewModel: FollowRequestsViewModel(
@@ -104,6 +125,7 @@ struct ProfileView: View {
 
     private func loadedView(_ snapshot: ProfileSnapshot) -> some View {
         let profile = snapshot.profile
+        let shelf = snapshot.startingShelf(preferring: chosenShelf)
         return Screen {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
@@ -123,12 +145,24 @@ struct ProfileView: View {
                         onTapAvatar: { presentEditSheet() }
                     )
                     actionButtons
+                    ProfileListsStrip(
+                        ownerID: profile.id,
+                        service: ListService(client: clientProvider.client),
+                        onOpen: { openedList = $0 },
+                        onOpenAll: { showLists = true }
+                    )
                     HStack {
-                        ShelfTabs(selection: $shelf)
+                        ShelfTabs(
+                            selection: Binding(
+                                get: { shelf },
+                                set: { chosenShelf = $0 }
+                            ),
+                            shelves: snapshot.shelves
+                        )
                         Spacer(minLength: Theme.Spacing.md)
-                        seeAllButton(snapshot)
+                        seeAllButton(snapshot, shelf: shelf)
                     }
-                    shelfGallery(snapshot)
+                    shelfGallery(snapshot, shelf: shelf)
                 }
                 .padding(.top, Theme.Spacing.sm)
                 .padding(.bottom, Theme.Spacing.xxxl)
@@ -173,57 +207,28 @@ struct ProfileView: View {
         PrimaryButton(title: "Add") {}
     }
 
-    private func shelfGallery(_ snapshot: ProfileSnapshot) -> some View {
-        let all = shelf == .collection ? snapshot.collection : snapshot.watchlist
-        let shown = kindFilter.map { kind in all.filter { $0.media.kind == kind } } ?? all
-        let emptyMessage: LocalizedStringKey = if all.isEmpty {
-            shelf == .collection
-                ? "Nothing in your collection yet."
-                : LocalizedStringKey(SavedShelf.emptyMessage)
-        } else {
-            "Nothing of that type here yet."
-        }
-
-        let arrangements = LibraryArrangement.available(for: shown)
-        let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
-
-        return VStack(spacing: Theme.Spacing.sm) {
-            // One row: what is shown on the left, how it is laid out on the
-            // right. The kind filter hides itself when a shelf holds a
-            // single kind, so the glyph keeps its own box to stay put.
-            HStack(spacing: Theme.Spacing.sm) {
-                MediaKindFilter(
-                    selection: $kindFilter,
-                    available: Set(all.map(\.media.kind))
-                )
-                Spacer(minLength: 0)
-                LibraryArrangementMenu(
-                    selection: $chosenArrangement,
-                    available: arrangements
-                )
-                .padding(.trailing, Theme.Spacing.lg)
+    private func shelfGallery(_ snapshot: ProfileSnapshot, shelf: ProfileShelf) -> some View {
+        ProfileShelfSection(
+            all: snapshot.items(on: shelf),
+            shelf: shelf,
+            kindFilter: $kindFilter,
+            arrangementChoice: $chosenArrangement,
+            onEdit: { editingItem = $0 },
+            onRemove: { item in Task { await remove(item, from: shelf) } },
+            onMove: { item, step in Task { await move(item, step) } },
+            onReorder: { order, over in
+                Task { await reorder(order, on: shelf, in: over) }
             }
-            ProfileShelfGallery(
-                items: shown,
-                emptyMessage: emptyMessage,
-                arrangement: arrangement,
-                // Reordering is only coherent over the whole shelf in its
-                // own order — dragging inside a filtered or re-sorted view
-                // would write positions that describe nothing on screen.
-                canEdit: kindFilter == nil,
-                onEdit: { editingItem = $0 },
-                onRemove: { item in Task { await removeFromLibrary(item) } },
-                onReorder: { order in Task { await reorderShelf(order) } }
-            )
-        }
+        )
     }
 
     /// Covers themselves now open the title, so the editable list needs its
-    /// own way in. Only shown when the shelf has something on it.
+    /// own way in. Only shown when the shelf has something on it — and never
+    /// for Favorites, which is capped at twelve and therefore already shown
+    /// in full, with nothing a "see all" could reveal.
     @ViewBuilder
-    private func seeAllButton(_ snapshot: ProfileSnapshot) -> some View {
-        let items = shelf == .collection ? snapshot.collection : snapshot.watchlist
-        if !items.isEmpty {
+    private func seeAllButton(_ snapshot: ProfileSnapshot, shelf: ProfileShelf) -> some View {
+        if shelf != .favorites, !snapshot.items(on: shelf).isEmpty {
             Button("See all") {
                 libraryDestination = LibraryDestination(
                     userID: snapshot.profile.id,
@@ -252,13 +257,45 @@ struct ProfileView: View {
         )
     }
 
-    private func removeFromLibrary(_ item: LibraryItem) async {
+    /// Remove takes something off the shelf you are looking at.
+    ///
+    /// Favorites is a column on a post, not a shelf of its own, so removing
+    /// from it clears the star and leaves the log alone — deleting the post
+    /// would silently take the title out of your collection too, which is
+    /// not what unstarring means.
+    private func remove(_ item: LibraryItem, from shelf: ProfileShelf) async {
+        if shelf == .favorites {
+            await viewModel?.removeFavorite(item)
+            return
+        }
         let service = ProfileService(client: clientProvider.client)
         try? await service.removeFromLibrary(postID: item.id)
         await viewModel?.load()
     }
 
-    private func reorderShelf(_ order: [UUID]) async {
+    /// Move something one step along the library.
+    ///
+    /// Reloads rather than patching the snapshot in place: the item leaves
+    /// one shelf and joins another, which changes which tabs exist — Now
+    /// appears the moment its first item lands, and disappears when the
+    /// last one leaves.
+    private func move(_ item: LibraryItem, _ step: ShelfMove) async {
+        let service = ProfileService(client: clientProvider.client)
+        try? await service.moveAction(postID: item.id, from: step.from, to: step.to)
+        await viewModel?.load()
+    }
+
+    /// Write a new order for the shelf you are looking at.
+    ///
+    /// Favorites is ordered by its own column through its own RPC. Sending
+    /// a Favorites order to `reorderLibrary` would write the shelves'
+    /// column instead, which on screen reads as the drag being rejected.
+    private func reorder(_ order: [UUID], on shelf: ProfileShelf, in shown: [LibraryItem]) async {
+        if shelf == .favorites {
+            let byID = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, $0) })
+            await viewModel?.reorderFavorites(order.compactMap { byID[$0] })
+            return
+        }
         let service = ProfileService(client: clientProvider.client)
         try? await service.reorderLibrary(postIDs: order)
         await viewModel?.load()
@@ -305,7 +342,8 @@ struct ProfileView: View {
         if viewModel == nil, case let .signedIn(session) = authState.status {
             let viewModel = ProfileViewModel(
                 userID: session.user.id,
-                service: ProfileService(client: clientProvider.client)
+                service: ProfileService(client: clientProvider.client),
+                favoritesService: FavoritesService(client: clientProvider.client)
             )
             self.viewModel = viewModel
             await viewModel.load()

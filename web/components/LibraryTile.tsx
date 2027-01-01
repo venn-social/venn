@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { StarIcon } from "@/components/Icon";
 import { MediaCover } from "@/components/MediaCover";
 import { MediaOverflowMenu, type OverflowAction } from "@/components/MediaOverflowMenu";
+import { FAVORITES } from "@/lib/favoritesShelf";
 import type { LibraryItem } from "@/lib/library";
 
 interface LibraryTileProps {
@@ -68,6 +70,29 @@ export function LibraryTile({
           busy={busy}
           actions={actions}
         />
+      )}
+
+      {/* A star in the corner of anything that is a favourite.
+
+          Asked for directly — "a heart icon in the corners of favourites on
+          the image wall" — and drawn as a ★ rather than a ♥ because the star
+          is what Favorites means now. A heart here would have reintroduced
+          the exact ambiguity the rating rework just removed.
+
+          Bottom-left, because the overflow menu owns the top-right and a
+          cover's artwork is usually weighted towards the top. Two shadows,
+          the same pair that rescued the marks on feed artwork: a tight dark
+          edge so a pale cover cannot wash it out, and a wider halo so a busy
+          one cannot swallow it. */}
+      {item.hallPosition !== null && (
+        <span
+          title={`In ${FAVORITES}`}
+          className="pointer-events-none absolute bottom-1.5 left-1.5 text-white
+            [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.9))_drop-shadow(0_0_6px_rgb(0_0_0/0.55))]"
+        >
+          <StarIcon size={14} filled />
+          <span className="sr-only">{`In ${FAVORITES}`}</span>
+        </span>
       )}
 
       {editor}

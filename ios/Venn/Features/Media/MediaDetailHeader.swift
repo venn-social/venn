@@ -12,6 +12,9 @@ struct MediaDetailHeader: View {
     /// Nil when the row was typed by hand: with no external identity there
     /// is nothing for the composer to de-duplicate against.
     var onLog: (() -> Void)?
+    /// Opens the cover report sheet. Nil where there is nobody signed in to
+    /// attribute a report to.
+    var onReportCover: (() -> Void)?
 
     /// "2023 · Celine Song" — whichever of year / creator is present. Same
     /// line as `FeedRow`.
@@ -23,13 +26,24 @@ struct MediaDetailHeader: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.lg) {
-            MediaCoverTile(
-                title: media.title,
-                kind: media.kind,
-                coverURL: media.coverURL,
-                height: 180,
-                cornerRadius: Theme.Radius.md
-            )
+            VStack(spacing: Theme.Spacing.xs) {
+                MediaCoverTile(
+                    title: media.title,
+                    kind: media.kind,
+                    coverURL: media.coverURL,
+                    height: 180,
+                    cornerRadius: Theme.Radius.md
+                )
+
+                // Under the picture, because that is the only place on the
+                // screen where "this one is wrong" means anything.
+                if let onReportCover {
+                    Button(CoverReport.actionLabel(hasCover: media.coverURL != nil), action: onReportCover)
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                        .accessibilityIdentifier("cover_report_open")
+                }
+            }
             .frame(width: 120)
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {

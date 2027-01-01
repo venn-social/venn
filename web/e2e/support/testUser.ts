@@ -132,3 +132,94 @@ async function mintOneTimeCode(admin: SupabaseClient): Promise<string> {
   if (!code) throw new Error("Supabase returned no email_otp for the generated link.");
   return code;
 }
+
+/**
+ * A title in the test user's own feed, created if it is not already there.
+ *
+ * `fetchFeedPage` includes your own posts alongside the people you follow,
+ * so one post by the fixture user is enough to give the feed a cover to
+ * tap — without depending on who `e2etester` happens to follow this week,
+ * which is exactly the dependency the rest of this suite avoids.
+ *
+ * Idempotent and never deleted. A run that dies mid-test leaves one row
+ * rather than a growing pile, and the next run reuses it: the unique index
+ * on (external_source, external_id) makes the media row a fixture, and the
+ * post is only inserted when the pair has none.
+ *
+ * `external_source` is `'e2e'`, which matches no provider, so the detail
+ * screen renders its own row and then reports the enrichment unavailable —
+ * the state a test should be looking at anyway, since it is the one a
+ * reader sees whenever a provider is down.
+ */
+export async function seedOwnPost(): Promise<{ title: string }> {
+  const title = "A Title For The Dialog";
+  const admin = adminClient();
+  const userId = await ensureUser(admin);
+
+  // Select-then-insert rather than upsert. `media_external_unique` is a
+  // *partial* index — `where external_source is not null and external_id is
+  // not null` — and ON CONFLICT cannot infer one of those, so an upsert on
+  // the same two columns fails with "no unique or exclusion constraint
+  // matching the ON CONFLICT specification". Two statements with a race
+  // nobody can lose (one test user, one fixture row) beat a clever one that
+  // does not work.
+  const EXTERNAL = { source: "e2e", id: "detail-dialog" } as const;
+
+  const { data: found, error: findError } = await admin
+    .from("media")
+    .select("id")
+    .eq("external_source", EXTERNAL.source)
+    .eq("external_id", EXTERNAL.id)
+    .maybeSingle();
+  if (findError) throw new Error(`Could not read the fixture media: ${findError.message}`);
+
+  let mediaId = found?.id as string | undefined;
+  if (!mediaId) {
+    const { data: created, error: mediaError } = await admin
+      .from("media")
+      .insert({
+        // `movie`, not `film` — the `media_kind` enum is
+        // ('movie','show','book','album') and the clients' own MediaKind
+        // matches it. A wrong value here fails the insert.
+        kind: "movie",
+        title,
+        year: 2020,
+        primary_creator: "E2E Fixture",
+        external_source: EXTERNAL.source,
+        external_id: EXTERNAL.id
+      })
+      .select("id")
+      .single();
+    if (mediaError) throw new Error(`Could not seed the fixture media: ${mediaError.message}`);
+    mediaId = created.id as string;
+  }
+
+  const { data: existing, error: lookupError } = await admin
+    .from("posts")
+    .select("id")
+    .eq("author_id", userId)
+    .eq("media_id", mediaId)
+    .limit(1);
+  if (lookupError) throw new Error(`Could not read the fixture post: ${lookupError.message}`);
+
+  if (existing && existing.length > 0) {
+    // Pushed to the top of the feed on every run. The feed is ordered by
+    // `created_at` and paginated, so a fixture created weeks ago would
+    // drift off the first page as the test user's follows log things — a
+    // test that passes now and fails in a month for no reason anybody
+    // changed.
+    const { error: touchError } = await admin
+      .from("posts")
+      .update({ created_at: new Date().toISOString() })
+      .eq("id", existing[0].id as string);
+    if (touchError) throw new Error(`Could not refresh the fixture post: ${touchError.message}`);
+    return { title };
+  }
+
+  const { error: postError } = await admin
+    .from("posts")
+    .insert({ author_id: userId, media_id: mediaId, action: "logged" });
+  if (postError) throw new Error(`Could not seed the fixture post: ${postError.message}`);
+
+  return { title };
+}

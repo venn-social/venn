@@ -18,6 +18,72 @@ export function isRateLimited(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === "P0429";
 }
 
+/** A log this person already has for a title, if they have one. */
+export interface ExistingLog {
+  postId: string;
+  action: PostAction;
+  rating: number | null;
+  caption: string | null;
+  loggedAt: Date;
+  hallPosition: number | null;
+}
+
+interface ExistingLogRow {
+  id: string;
+  action: PostAction;
+  rating: number | null;
+  caption: string | null;
+  created_at: string;
+  hall_position: number | null;
+}
+
+/**
+ * What this person has already said about a catalog result, if anything.
+ *
+ * `createPost` is an upsert on (author, media), so logging something a
+ * second time replaces the first log outright — a different tier, and a
+ * blank note wiping the note you wrote. The feedback was that this happens
+ * silently; this read is what lets the composer open on what is already
+ * there instead, so changing your mind is an edit and forgetting is not a
+ * deletion.
+ *
+ * Matched by external identity rather than by media id, because the
+ * composer has not written the media row yet when it needs to ask — a
+ * catalog result nobody has logged exists nowhere in our database. No media
+ * row therefore means no log, which is the answer without a second query.
+ *
+ * One request: the `media!inner` join filters on the catalog identity, and
+ * RLS scopes posts to rows this person is allowed to read anyway.
+ */
+export async function fetchExistingLog(
+  client: SupabaseClient,
+  options: { authorId: string; candidate: MediaCandidate }
+): Promise<ExistingLog | null> {
+  const { externalSource, externalId } = options.candidate;
+  if (!externalSource || !externalId) return null;
+
+  const { data, error } = await client
+    .from("posts")
+    .select("id, action, rating, caption, created_at, hall_position, media!inner(id)")
+    .eq("author_id", options.authorId)
+    .eq("media.external_source", externalSource)
+    .eq("media.external_id", externalId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+
+  const row = data as unknown as ExistingLogRow;
+  return {
+    postId: row.id,
+    action: row.action,
+    rating: row.rating,
+    caption: row.caption,
+    loggedAt: new Date(row.created_at),
+    hallPosition: row.hall_position
+  };
+}
+
 /**
  * Returns the id of the existing or newly-inserted media row.
  *

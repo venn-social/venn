@@ -31,6 +31,9 @@
  *
  *     SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npx tsx scripts/rescue-like-ratings.ts
  *     …same, with --apply --before-deploy to actually write
+ *     …or with --apply --by-id, which needs no --before-deploy: it rewrites
+ *      only the four rows listed in `KNOWN_OLD_LIKES`, read from production
+ *      while the old scale was still live. Use this one now.
  *
  * Dry by default. It prints every row it would change and writes nothing
  * until asked twice.
@@ -40,9 +43,33 @@ import { createClient } from "@supabase/supabase-js";
 
 const APPLY = process.argv.includes("--apply");
 const CONFIRMED = process.argv.includes("--before-deploy");
+/** Rewrite the four rows captured below rather than everything rated 3. */
+const BY_ID = process.argv.includes("--by-id");
 
 /** What a three-way "Like" was stored as. */
 const OLD_LIKE = 3;
+
+/**
+ * The rows that were rated 3 on 2027-01-01, read straight from production
+ * before the five-tier scale went live.
+ *
+ * This list is the answer to the warning at the top of this file. Once the
+ * new scale is live a 3 is ambiguous — old Like or deliberate Maybe — and
+ * the `--before-deploy` gate exists because no query can separate them. But
+ * *these four* were read while the old code was still the code in
+ * production, so for them the question is already settled. `--by-id`
+ * rewrites exactly these and nothing else, and stays correct however long
+ * it waits.
+ *
+ * Captured because the machine doing the deploy had no service-role key and
+ * the window was about to close. Safe to delete once it has run.
+ */
+const KNOWN_OLD_LIKES = [
+  "8d10b144-b368-4e72-8fd6-7c9930188404", // cslmn — The Bear
+  "34bab065-29a0-47e2-8dcb-80bc1774efc1", // ajsalomon — Spider-Man: Brand New Day
+  "7507eb45-ad92-448c-915c-0237ca7c84b2", // cslmn — The Odyssey
+  "566281fd-cbc1-41ec-b763-d3ea669cfea7" // ajsalomon — Flygod Is an Awesome God 2
+] as const;
 /** The tier that claim maps to on the five-point scale: Worth It. */
 const NEW_WORTH_IT = 4;
 
@@ -60,7 +87,7 @@ if (!serviceKey) {
   console.error("Needs SUPABASE_SERVICE_ROLE_KEY — this rewrites other people's rows.");
   process.exit(1);
 }
-if (APPLY && !CONFIRMED) {
+if (APPLY && !CONFIRMED && !BY_ID) {
   console.error(
     "--apply also needs --before-deploy.\n\n" +
       "Once the five-tier scale is live, a rating of 3 may be a deliberate " +
@@ -73,10 +100,10 @@ if (APPLY && !CONFIRMED) {
 const client = createClient(url, serviceKey, { auth: { persistSession: false } });
 
 async function main(): Promise<void> {
-  const { data, error } = await client
-    .from("posts")
-    .select("id, author_id, rating, media:media!inner(title)")
-    .eq("rating", OLD_LIKE);
+  const query = client.from("posts").select("id, author_id, rating, media:media!inner(title)");
+  const { data, error } = await (BY_ID
+    ? query.in("id", [...KNOWN_OLD_LIKES]).eq("rating", OLD_LIKE)
+    : query.eq("rating", OLD_LIKE));
 
   if (error) {
     console.error("Could not read posts:", error.message);
@@ -106,12 +133,12 @@ async function main(): Promise<void> {
     return;
   }
 
-  // One statement rather than a loop: a half-applied rescue would leave the
-  // same column meaning two different things, which is the exact problem.
-  const { error: writeError } = await client
-    .from("posts")
-    .update({ rating: NEW_WORTH_IT })
-    .eq("rating", OLD_LIKE);
+  // One statement rather than a loop, and guarded on the old value either
+  // way: a row somebody has since re-rated must not be dragged back.
+  const update = client.from("posts").update({ rating: NEW_WORTH_IT }).eq("rating", OLD_LIKE);
+  const { error: writeError } = await (BY_ID
+    ? update.in("id", [...KNOWN_OLD_LIKES])
+    : update);
 
   if (writeError) {
     console.error("Write failed:", writeError.message);

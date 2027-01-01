@@ -10,6 +10,7 @@ function item(id: string, position: number): ListItem {
       year: null,
       primaryCreator: null,
       coverUrl: null,
+      coverPath: null,
       externalId: null,
       externalSource: null
     },

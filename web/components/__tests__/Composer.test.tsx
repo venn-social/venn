@@ -14,14 +14,15 @@ vi.mock("@/lib/hallOfFame", async () => {
   return { ...actual, addToHall };
 });
 
-const { upsertMedia, createPost } = vi.hoisted(() => ({
+const { upsertMedia, createPost, fetchExistingLog } = vi.hoisted(() => ({
   upsertMedia: vi.fn(),
-  createPost: vi.fn()
+  createPost: vi.fn(),
+  fetchExistingLog: vi.fn()
 }));
 
 vi.mock("@/lib/compose", async () => {
   const actual = await vi.importActual<typeof import("@/lib/compose")>("@/lib/compose");
-  return { ...actual, upsertMedia, createPost };
+  return { ...actual, upsertMedia, createPost, fetchExistingLog };
 });
 
 const { saveToWatchlist, saveCandidate } = vi.hoisted(() => ({
@@ -49,6 +50,8 @@ const candidate = {
 beforeEach(() => {
   upsertMedia.mockReset().mockResolvedValue("media-1");
   createPost.mockReset().mockResolvedValue(undefined);
+  // Nothing logged before, unless a test says otherwise.
+  fetchExistingLog.mockReset().mockResolvedValue(null);
   saveToWatchlist.mockReset().mockResolvedValue(undefined);
   saveCandidate.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal(
@@ -59,7 +62,7 @@ beforeEach(() => {
 
 async function pickTheMovie() {
   fireEvent.change(screen.getByPlaceholderText("Search for anything"), { target: { value: "past lives" } });
-  fireEvent.click(await screen.findByRole("button", { name: /Past Lives/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Past Lives/ }));
 }
 
 describe("Composer", () => {
@@ -125,7 +128,7 @@ describe("Composer", () => {
     expect(screen.getByDisplayValue("piranesi")).toBeDefined();
     expect(screen.getByRole("tab", { name: "Books" }).getAttribute("aria-selected")).toBe("true");
     // The prefilled query searches immediately, without retyping.
-    expect(await screen.findByRole("button", { name: /Past Lives/ })).toBeDefined();
+    expect(await screen.findByRole("button", { name: /^Past Lives/ })).toBeDefined();
   });
 
   it("surfaces the rate-limit message distinctly from a generic failure", async () => {
@@ -164,7 +167,7 @@ describe("Composer", () => {
   });
 });
 
-describe("starring on the way in", () => {
+describe("favouriting on the way in", () => {
   beforeEach(() => {
     addToHall.mockReset().mockResolvedValue({ added: true, full: false });
   });
@@ -174,7 +177,7 @@ describe("starring on the way in", () => {
     fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
       target: { value: "past lives" }
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Past Lives/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Past Lives/ }));
   }
 
   it("does not star unless asked", async () => {
@@ -186,7 +189,7 @@ describe("starring on the way in", () => {
 
   it("stars what you logged when the star is on", async () => {
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Log" }));
     await waitFor(() => expect(addToHall).toHaveBeenCalled());
   });
@@ -195,18 +198,195 @@ describe("starring on the way in", () => {
     // The database refuses to keep something you have not got to yet in a
     // hall of things you loved, so the star simply does not apply here.
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Want to watch" }));
     await waitFor(() => expect(saveToWatchlist).toHaveBeenCalled());
     expect(addToHall).not.toHaveBeenCalled();
   });
 
-  it("says so when the profile is already full, without losing the log", async () => {
+  it("says so when Favorites is already full, without losing the log", async () => {
     addToHall.mockResolvedValue({ added: false, full: true });
     await pickSomething();
-    fireEvent.click(screen.getByRole("button", { name: "Add to your profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
     fireEvent.click(screen.getByRole("button", { name: "Log" }));
 
-    expect(await screen.findByText(/already holds twelve/)).toBeDefined();
+    expect(await screen.findByText(/Favorites is full/i)).toBeDefined();
+  });
+});
+
+describe("the Favorites prompt the top tier earns", () => {
+  beforeEach(() => {
+    addToHall.mockResolvedValue({ added: true, full: false });
+  });
+
+  it("asks only after the strongest answer", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Worth It" }));
+    // Worth It is not a claim about who you are, so it earns no question.
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    expect(screen.getByText("One of your Favorites?")).toBeDefined();
+  });
+
+  it("stars it when the prompt is accepted, and writes that on log", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    // Two controls say this; the prompt's is the one inside the prompt.
+    fireEvent.click(screen.getAllByRole("button", { name: "Add to Favorites" })[0]);
+
+    // Answering it puts the question away and lights the standing control.
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+    expect(screen.getByRole("button", { name: "In Favorites" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    await waitFor(() => expect(addToHall).toHaveBeenCalled());
+  });
+
+  it("writes nothing when the prompt is declined", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not this one" }));
+
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+    // Declining is not the same as being asked again on the next render, and
+    // it is not the same as starring. The control below stays available.
+    expect(screen.getByRole("button", { name: "Add to Favorites" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    expect(addToHall).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again once the thing is already a favourite", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    // Starred first, rated second — the prompt would be redundant.
+    fireEvent.click(screen.getByRole("button", { name: "Add to Favorites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
+
+    expect(screen.queryByText("One of your Favorites?")).toBeNull();
+  });
+});
+
+describe("logging something you logged before", () => {
+  const priorLog = {
+    postId: "p1",
+    action: "rated" as const,
+    rating: 4,
+    caption: "Lovely, quiet film.",
+    loggedAt: new Date("2026-03-03T10:00:00Z"),
+    hallPosition: null
+  };
+
+  it("says when you logged it, and what saving will do", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByText(/You logged this on/)).toBeDefined();
+    expect(screen.getByText(/Saving replaces them/)).toBeDefined();
+  });
+
+  it("opens on the rating and the note that are already stored", async () => {
+    // The whole point: a second log is an upsert, so arriving with an empty
+    // form and saving would overwrite a considered rating with nothing.
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worth It" }).getAttribute("aria-pressed")).toBe(
+        "true"
+      )
+    );
+    // A textarea holds its text as a property, not an attribute.
+    const note = screen.getByPlaceholderText("Add a note") as HTMLTextAreaElement;
+    expect(note.value).toBe("Lovely, quiet film.");
+  });
+
+  it("keeps the note when you save without touching it", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    expect(createPost.mock.calls[0][1]).toMatchObject({
+      action: "rated",
+      rating: 4,
+      caption: "Lovely, quiet film."
+    });
+  });
+
+  it("calls the button Update rather than Log", async () => {
+    fetchExistingLog.mockResolvedValue(priorLog);
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByRole("button", { name: "Update" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+  });
+
+  it("shows the star as already on when it is a favourite", async () => {
+    fetchExistingLog.mockResolvedValue({ ...priorLog, hallPosition: 3 });
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(await screen.findByRole("button", { name: /In Favorites/ })).toBeDefined();
+  });
+
+  it("says nothing for a title that is new to you", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    expect(screen.queryByText(/You logged this on/)).toBeNull();
+    expect(await screen.findByRole("button", { name: "Log" })).toBeDefined();
+  });
+
+  it("still lets you log when the lookup fails", async () => {
+    // Not knowing about a previous log costs the old rating. Blocking the
+    // log would cost the new one too.
+    fetchExistingLog.mockRejectedValue(new Error("offline"));
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log" }));
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+  });
+});
+
+describe("reading about something before logging it", () => {
+  it("offers About on every search result", async () => {
+    // The composer's row goes straight to the form, so "what is this" —
+    // the question that comes before "how was it" — had no answer here.
+    render(<Composer userId="u1" />);
+    fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
+      target: { value: "past lives" }
+    });
+
+    expect(await screen.findByRole("button", { name: "About Past Lives" })).toBeDefined();
+  });
+
+  it("marks each result with its kind", async () => {
+    render(<Composer userId="u1" />);
+    fireEvent.change(screen.getByPlaceholderText("Search for anything"), {
+      target: { value: "past lives" }
+    });
+    await screen.findByRole("button", { name: /^Past Lives/ });
+
+    expect(document.querySelectorAll("li svg").length).toBeGreaterThan(0);
   });
 });

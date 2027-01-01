@@ -35,13 +35,12 @@ final class ListsViewModel {
     /// Returns the new list's id so the caller can navigate straight to it.
     @discardableResult
     func create(title: String, description: String, isPublic: Bool) async -> UUID? {
-        let trimmedTitle = Sanitize.normalise(title)
-        guard !trimmedTitle.isEmpty else {
-            errorMessage = "Give the list a name."
-            return nil
-        }
-        guard trimmedTitle.count <= 60 else {
-            errorMessage = "Names max out at 60 characters."
+        let trimmedTitle: String
+        switch ListTitle.validate(title) {
+        case let .ok(clean):
+            trimmedTitle = clean
+        case let .invalid(message):
+            errorMessage = message
             return nil
         }
 

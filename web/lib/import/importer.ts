@@ -76,10 +76,16 @@ async function matchAll(entries: ImportEntry[], deps: ImportDeps) {
 
 /**
  * Keeps the most informative entry per catalog item — rated over logged
- * over saved — matching how the server collapses one item to one post.
+ * over started over saved — matching how the server collapses one item to
+ * one post.
+ *
+ * `started` is ranked although no importer emits it today: Goodreads and
+ * Letterboxd export what you finished and what you mean to get to, not what
+ * you are part-way through. It is here so a future importer that does
+ * cannot land a hole in this map.
  */
 function dedupe(matched: MatchedEntry[]): MatchedEntry[] {
-  const rank = { rated: 0, logged: 1, saved: 2 } as const;
+  const rank = { rated: 0, logged: 1, started: 2, saved: 3 } as const;
   const byItem = new Map<string, MatchedEntry>();
   for (const item of matched) {
     const existing = byItem.get(item.candidate.id);

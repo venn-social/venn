@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { BookmarkIcon, CheckIcon } from "@/components/Icon";
+import { AddToListDialog } from "@/components/AddToListDialog";
+import { BookmarkIcon, CheckIcon, ListIcon } from "@/components/Icon";
 import { MediaOverflowMenu } from "@/components/MediaOverflowMenu";
 import { logFromFeed, saveToWatchlist } from "@/lib/library";
 import type { MediaKind } from "@/lib/media";
@@ -30,6 +31,7 @@ export function FeedItemMenu({ mediaId, mediaTitle, mediaKind, viewerId }: FeedI
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [listing, setListing] = useState(false);
 
   async function run(work: () => Promise<void>, confirmation: string) {
     setBusy(true);
@@ -74,9 +76,26 @@ export function FeedItemMenu({ mediaId, mediaTitle, mediaKind, viewerId }: FeedI
                 () => saveToWatchlist(createClient(), { authorId: viewerId, mediaId }),
                 SAVED_CONFIRMATION
               )
+          },
+          {
+            // The one action here that is not a single write: which list
+            // is a question only the reader can answer, so this opens
+            // rather than does.
+            label: "Add to a list",
+            icon: <ListIcon size={17} />,
+            onSelect: () => setListing(true)
           }
         ]}
       />
+
+      {listing && (
+        <AddToListDialog
+          userId={viewerId}
+          mediaId={mediaId}
+          mediaTitle={mediaTitle}
+          onClose={() => setListing(false)}
+        />
+      )}
 
       {done && (
         // Announced rather than just shown: the only visible change is on a

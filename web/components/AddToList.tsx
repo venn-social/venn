@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CandidateList } from "@/components/CandidateList";
+import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
 import { upsertMedia } from "@/lib/compose";
 import { addToList } from "@/lib/lists";
@@ -60,7 +61,10 @@ export function AddToList({ listId, nextPosition }: AddToListProps) {
         );
         const json = await response.json();
         if (!response.ok) throw new Error(json.error ?? "Search failed.");
-        setCandidates(json.candidates ?? []);
+        // One kind, so there is nothing to interleave — but a title typed
+        // in full still deserves to be above things that merely share a
+        // word with it, which is the other half of `rankCandidates`.
+        setCandidates(rankCandidates(term, [(json.candidates ?? []) as MediaCandidate[]]));
         setError("");
       } catch {
         setCandidates([]);

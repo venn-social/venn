@@ -1,20 +1,47 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileShelves } from "@/components/ProfileShelves";
 
 // ProfileShelves refreshes after a removal, so it needs a router.
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() })
 }));
+
+// Removal is the one place the two shelves part ways: the collection
+// deletes a post, Favorites only clears a column on one. Spying is the
+// only way to tell which call was made.
+const removeFromLibrary = vi.fn();
+const removeFromHall = vi.fn();
+const startItem = vi.fn();
+const finishItem = vi.fn();
+vi.mock("@/lib/library", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/library")>()),
+  removeFromLibrary: async (client: unknown, postId: string) =>
+    removeFromLibrary(client, postId),
+  startItem: async (client: unknown, postId: string) => startItem(client, postId),
+  finishItem: async (client: unknown, postId: string) => finishItem(client, postId),
+}));
+vi.mock("@/lib/hallOfFame", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hallOfFame")>()),
+  removeFromHall: async (client: unknown, options: { authorId: string; mediaId: string }) =>
+    removeFromHall(client, options),
+}));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 import type { LibraryItem } from "@/lib/library";
 
-function item(id: string, title: string, kind: LibraryItem["media"]["kind"] = "book"): LibraryItem {
+function item(
+  id: string,
+  title: string,
+  kind: LibraryItem["media"]["kind"] = "book",
+  action: LibraryItem["action"] = "logged"
+): LibraryItem {
   return {
     id,
-    action: "logged",
+    action,
     rating: null,
   caption: null,
     createdAt: new Date("2026-08-01T10:00:00Z"),
+    hallPosition: null,
     media: {
       id: `m-${id}`,
       kind,
@@ -22,6 +49,7 @@ function item(id: string, title: string, kind: LibraryItem["media"]["kind"] = "b
       year: 2020,
       primaryCreator: "Susanna Clarke",
       coverUrl: null,
+      coverPath: null,
       externalSource: null,
       externalId: null,
     },
@@ -129,7 +157,7 @@ describe("ProfileShelves", () => {
   });
 });
 
-describe("the Starred tab", () => {
+describe("the Favorites tab", () => {
   const starred = [item("s1", "A Favourite", "movie")];
 
   it("does not exist when nothing is starred", () => {
@@ -142,10 +170,10 @@ describe("the Starred tab", () => {
         emptyWatchlist="none"
       />
     );
-    expect(screen.queryByRole("tab", { name: "Starred" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Favorites" })).toBeNull();
   });
 
-  it("opens on Starred when there is one", () => {
+  it("opens on Favorites when there is one", () => {
     // A profile should lead with what someone likes, and fall back to what
     // they have seen only when they have not said.
     render(
@@ -158,12 +186,12 @@ describe("the Starred tab", () => {
       />
     );
 
-    expect(screen.getByRole("tab", { name: "Starred" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Favorites" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("A Favourite")).toBeDefined();
     expect(screen.queryByText("Logged")).toBeNull();
   });
 
-  it("puts Starred first, before Collection", () => {
+  it("puts Favorites first, before Collection", () => {
     render(
       <ProfileShelves
         hall={starred}
@@ -174,7 +202,7 @@ describe("the Starred tab", () => {
       />
     );
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-      "Starred",
+      "Favorites",
       "Collection",
       "Up Next"
     ]);
@@ -387,5 +415,149 @@ describe("ProfileShelves arrangements", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Shows" }));
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
     expect(screen.queryByRole("button", { name: /arranged by/i })).toBeNull();
+  });
+});
+
+describe("taking something off a shelf", () => {
+  beforeEach(() => {
+    removeFromLibrary.mockClear();
+    removeFromHall.mockClear();
+  });
+
+  it("deletes the post when it is the collection", async () => {
+    render(
+      <ProfileShelves collection={[item("c1", "Piranesi")]} watchlist={[]} {...copy} canEdit />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Options for Piranesi" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(removeFromLibrary).toHaveBeenCalledTimes(1));
+
+    expect(removeFromLibrary.mock.calls[0][1]).toBe("c1");
+    expect(removeFromHall).not.toHaveBeenCalled();
+  });
+
+  it("only clears the star when it is Favorites", async () => {
+    // Deleting here would take the title out of the collection too, and
+    // the rating and the note would go with it. Unstarring is not that.
+    render(
+      <ProfileShelves
+        hall={[item("s1", "A Favourite", "movie")]}
+        collection={[]}
+        watchlist={[]}
+        {...copy}
+        canEdit
+        ownerId="u1"
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Options for A Favourite" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await waitFor(() => expect(removeFromHall).toHaveBeenCalledTimes(1));
+
+    expect(removeFromHall.mock.calls[0][1]).toEqual({ authorId: "u1", mediaId: "m-s1" });
+    expect(removeFromLibrary).not.toHaveBeenCalled();
+  });
+
+  describe("what is on the go", () => {
+    it("earns no tab while empty", () => {
+      // Nothing is put on this shelf from the profile, so an empty tab
+      // ahead of Collection would be a dead end.
+      render(<ProfileShelves collection={[item("1", "Piranesi")]} watchlist={[]} {...copy} />);
+      expect(screen.queryByRole("tab", { name: "Now" })).toBeNull();
+    });
+
+    it("sits between Favorites and Collection once it has something", () => {
+      // The order is the order a thing moves through them, backwards.
+      render(
+        <ProfileShelves
+          hall={[item("s1", "A Favourite", "movie")]}
+          progress={[item("p1", "Halfway", "book", "started")]}
+          collection={[item("1", "Piranesi")]}
+          watchlist={[item("2", "Babel")]}
+          {...copy}
+        />
+      );
+
+      expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+        "Favorites",
+        "Now",
+        "Collection",
+        "Up Next"
+      ]);
+    });
+
+    it("shows what is on it", () => {
+      render(
+        <ProfileShelves
+          progress={[item("p1", "Halfway", "book", "started")]}
+          collection={[item("1", "Piranesi")]}
+          watchlist={[]}
+          {...copy}
+        />
+      );
+
+      fireEvent.click(screen.getByRole("tab", { name: "Now" }));
+      expect(screen.getByText("Halfway")).toBeDefined();
+      expect(screen.queryByText("Piranesi")).toBeNull();
+    });
+
+    it("offers starting a saved thing, in the verb that fits it", async () => {
+      render(
+        <ProfileShelves
+          collection={[]}
+          watchlist={[item("w1", "Babel", "book", "saved")]}
+          {...copy}
+          canEdit
+          ownerId="u1"
+        />
+      );
+
+      fireEvent.click(screen.getByRole("tab", { name: "Up Next" }));
+      fireEvent.click(screen.getByRole("button", { name: "Options for Babel" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Start reading" }));
+
+      await waitFor(() => expect(startItem).toHaveBeenCalledTimes(1));
+      expect(startItem.mock.calls[0][1]).toBe("w1");
+      expect(finishItem).not.toHaveBeenCalled();
+    });
+
+    it("offers finishing what is on the go", async () => {
+      render(
+        <ProfileShelves
+          progress={[item("p1", "Halfway", "movie", "started")]}
+          collection={[]}
+          watchlist={[]}
+          {...copy}
+          canEdit
+          ownerId="u1"
+        />
+      );
+
+      fireEvent.click(screen.getByRole("tab", { name: "Now" }));
+      fireEvent.click(screen.getByRole("button", { name: "Options for Halfway" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Finished it" }));
+
+      await waitFor(() => expect(finishItem).toHaveBeenCalledTimes(1));
+      expect(finishItem.mock.calls[0][1]).toBe("p1");
+    });
+
+    it("offers no step forward from the shelves with nowhere to go", () => {
+      // Absent rather than disabled: an entry you cannot choose is a
+      // question you have to answer before you can ignore it.
+      render(
+        <ProfileShelves
+          collection={[item("1", "Piranesi")]}
+          watchlist={[]}
+          {...copy}
+          canEdit
+          ownerId="u1"
+        />
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Options for Piranesi" }));
+      expect(screen.queryByRole("menuitem", { name: "Start reading" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Finished it" })).toBeNull();
+    });
   });
 });

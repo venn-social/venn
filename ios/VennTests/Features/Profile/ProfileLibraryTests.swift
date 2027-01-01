@@ -167,6 +167,11 @@ final class FakeLibraryService: ProfileServicing, @unchecked Sendable {
     var followCountsResult: Result<FollowCounts, Error> = .success(.zero)
     var watchlistResult: Result<[LibraryItem], Error> = .success([])
     var collectionResult: Result<[LibraryItem], Error> = .success([])
+    var inProgressResult: Result<[LibraryItem], Error> = .success([])
+    /// Every ``moveAction(postID:from:to:)`` call, so a test can assert the
+    /// guard that was sent with it.
+    private(set) var moves: [ShelfMoveCall] = []
+    var moveError: Error?
     var removeResult: Result<Void, Error> = .success(())
 
     private(set) var removedPostIDs: [UUID] = []
@@ -197,7 +202,18 @@ final class FakeLibraryService: ProfileServicing, @unchecked Sendable {
         try collectionResult.get()
     }
 
+    func inProgress(for _: UUID, kind _: MediaKind?) async throws -> [LibraryItem] {
+        try inProgressResult.get()
+    }
+
     func updateRating(postID _: UUID, action _: PostAction, rating _: Double?) async throws {}
+
+    func moveAction(postID: UUID, from: PostAction, to: PostAction) async throws {
+        moves.append(ShelfMoveCall(postID: postID, from: from, to: to))
+        if let moveError {
+            throw moveError
+        }
+    }
 
     func updateCaption(postID: UUID, caption: String) async throws {
         captionWrites.append((postID, caption))

@@ -63,6 +63,9 @@ enum MediaSchema {
         let year: Int?
         let primaryCreator: String?
         let coverUrl: String?
+        /// Set when a reader supplied the picture. See the cover_reports
+        /// migration for why this is a path and not a URL.
+        let coverPath: String?
         let externalId: String?
         let externalSource: String?
         let createdAt: Date
@@ -75,6 +78,7 @@ enum MediaSchema {
             case year
             case primaryCreator = "primary_creator"
             case coverUrl = "cover_url"
+            case coverPath = "cover_path"
             case externalId = "external_id"
             case externalSource = "external_source"
             case createdAt = "created_at"
@@ -88,6 +92,7 @@ enum MediaSchema {
             year: Int?,
             primaryCreator: String?,
             coverUrl: String?,
+            coverPath: String? = nil,
             externalId: String?,
             externalSource: String?,
             createdAt: Date,
@@ -99,6 +104,7 @@ enum MediaSchema {
             self.year = year
             self.primaryCreator = primaryCreator
             self.coverUrl = coverUrl
+            self.coverPath = coverPath
             self.externalId = externalId
             self.externalSource = externalSource
             self.createdAt = createdAt
@@ -117,6 +123,11 @@ enum PostsSchema {
         let rating: Double?
         let caption: String?
         let createdAt: Date
+        /// Added by hand by `20260815120000_hall_of_fame.sql`. Decoded
+        /// leniently for the same reason as `FollowsSchema.Row.status`: a
+        /// query that did not ask for the column should leave something off a
+        /// shelf, not fail to decode the row.
+        let hallPosition: Int?
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -126,6 +137,19 @@ enum PostsSchema {
             case rating
             case caption
             case createdAt = "created_at"
+            case hallPosition = "hall_position"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(UUID.self, forKey: .id)
+            authorId = try container.decode(UUID.self, forKey: .authorId)
+            mediaId = try container.decode(UUID.self, forKey: .mediaId)
+            action = try container.decode(String.self, forKey: .action)
+            rating = try container.decodeIfPresent(Double.self, forKey: .rating)
+            caption = try container.decodeIfPresent(String.self, forKey: .caption)
+            createdAt = try container.decode(Date.self, forKey: .createdAt)
+            hallPosition = try container.decodeIfPresent(Int.self, forKey: .hallPosition)
         }
     }
 }

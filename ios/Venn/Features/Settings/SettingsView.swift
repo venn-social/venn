@@ -204,8 +204,13 @@ private struct PreviewSettingsService: ProfileServicing {
         []
     }
 
+    func inProgress(for _: UUID, kind _: MediaKind?) async throws -> [LibraryItem] {
+        []
+    }
+
     func removeFromLibrary(postID _: UUID) async throws {}
     func updateRating(postID _: UUID, action _: PostAction, rating _: Double?) async throws {}
+    func moveAction(postID _: UUID, from _: PostAction, to _: PostAction) async throws {}
 
     func updateCaption(postID _: UUID, caption _: String) async throws {}
     func reorderLibrary(postIDs _: [UUID]) async throws {}

@@ -3,11 +3,17 @@ import { notFound, redirect } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { FollowButton } from "@/components/FollowButton";
 import { LockedProfile } from "@/components/LockedProfile";
+import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileShelves } from "@/components/ProfileShelves";
 import { VennOverlap } from "@/components/VennOverlap";
 import { fetchFollowStatus } from "@/lib/follow";
 import { fetchHall } from "@/lib/hallOfFame";
-import { fetchCollection, fetchWatchlist, type LibraryItem } from "@/lib/library";
+import {
+  fetchCollection,
+  fetchInProgress,
+  fetchWatchlist,
+  type LibraryItem
+} from "@/lib/library";
 import { fetchListsFor, type UserList } from "@/lib/lists";
 import { fetchOverlap } from "@/lib/overlap";
 import { fetchFollowCounts, fetchProfileByUsername } from "@/lib/profile";
@@ -53,6 +59,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
   let overlapFailed = false;
   let collection: LibraryItem[] = [];
   let watchlist: LibraryItem[] = [];
+  let progress: LibraryItem[] = [];
   let hall: LibraryItem[] = [];
   let lists: UserList[] = [];
   // Gated server-side: a locked profile's shelves are never fetched, so
@@ -63,9 +70,10 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
     } catch {
       overlapFailed = true;
     }
-    [collection, watchlist, hall, lists] = await Promise.all([
+    [collection, watchlist, progress, hall, lists] = await Promise.all([
       fetchCollection(supabase, profile.id).catch(() => []),
       fetchWatchlist(supabase, profile.id).catch(() => []),
+      fetchInProgress(supabase, profile.id).catch(() => []),
       fetchHall(supabase, profile.id).catch(() => []),
       fetchListsFor(supabase, profile.id).catch(() => [])
     ]);
@@ -116,36 +124,25 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
             )}
           </section>
 
+          {/* Only their public lists come back — RLS filters private ones
+              out for anyone but the owner, so there's no is_public check
+              here to drift from the policy.
+
+              Above the shelves and rendered by the same component as your
+              own, which used to show none at all while this page showed a
+              stranger's in full. Two renderings of "this person's lists" on
+              two profile pages was one too many (rule 16); the descriptions
+              the old one carried are on each list's own page. */}
+          <ProfileLists lists={lists} />
+
           <ProfileShelves
             hall={hall}
+            progress={progress}
             collection={collection}
             watchlist={watchlist}
             emptyCollection="Nothing logged yet."
             emptyWatchlist="Nothing saved yet."
           />
-
-          {/* Only their public lists come back — RLS filters private ones
-              out for anyone but the owner, so there's no is_public check
-              here to drift from the policy. */}
-          {lists.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="font-semibold text-(--color-text-primary)">Lists</h2>
-              <ul className="flex flex-col divide-y divide-(--color-separator)">
-                {lists.map((list) => (
-                  <li key={list.id}>
-                    <Link href={`/lists/${list.id}`} className="flex flex-col gap-0.5 py-3">
-                      <span className="font-medium text-(--color-text-primary)">{list.title}</span>
-                      {list.description && (
-                        <span className="text-sm text-(--color-text-secondary)">
-                          {list.description}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </>
       )}
     </main>
