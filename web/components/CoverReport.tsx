@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { CoverUnreadableError, prepareCover } from "@/lib/coverImage";
 import {
   COVER_MIME_TYPES,
   COVER_REPORT_ADOPTED,
@@ -11,6 +12,8 @@ import {
   COVER_REPORT_THANKS,
   COVER_REPORT_TITLE,
   type CoverReportReason,
+  CoverWrongTypeError,
+  isCoverCandidate,
   reportCover,
   uploadCoverReplacement
 } from "@/lib/coverReports";
@@ -112,9 +115,15 @@ function CoverReportDialog({
     setError(null);
     try {
       const client = createClient();
-      const path = file
-        ? await uploadCoverReplacement(client, userId, mediaId, file)
-        : null;
+      let path: string | null = null;
+      if (file) {
+        if (!isCoverCandidate(file)) throw new CoverWrongTypeError();
+        // Re-encoded before it leaves the browser: it is how the picture
+        // loses the GPS coordinates of wherever it was taken, and this
+        // bucket is public-read. See lib/coverImage.ts.
+        const image = await prepareCover(file);
+        path = await uploadCoverReplacement(client, userId, mediaId, image);
+      }
       const { adopted } = await reportCover(client, mediaId, reason, path);
       if (adopted) {
         // The row changed under a server-rendered page, so the cover above
@@ -125,7 +134,13 @@ function CoverReportDialog({
       }
       onDone(adopted ? COVER_REPORT_ADOPTED : COVER_REPORT_THANKS);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "That didn't go through. Try again.");
+      // Every refusal worth reading arrives with a message of its own — the
+      // rate limit, both ownership checks, and the two this side raises.
+      setError(
+        caught instanceof CoverUnreadableError || caught instanceof Error
+          ? caught.message
+          : "That didn't go through. Try again."
+      );
       setBusy(false);
     }
   }

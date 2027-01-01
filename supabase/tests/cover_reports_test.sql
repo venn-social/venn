@@ -10,6 +10,9 @@
 --   3. A replacement is adopted ONLY when the title has no cover. `media` is
 --      one shared row, so adoption on a title that already looks fine is a
 --      stranger changing what everybody sees.
+--   4. An upload cannot be changed after it lands. Otherwise an adopted cover
+--      is a bait-and-switch: get a real jacket accepted, then overwrite the
+--      bytes with anything, on a row nobody reviews again.
 --
 -- Same shape as the other harnesses here: no Supabase stack and no pgTAP,
 -- just a plain postgres image, a hand-built base schema, the REAL migration
@@ -18,6 +21,7 @@
 -- Run locally (needs any Docker-compatible runtime):
 --   docker run -d --name covertest -e POSTGRES_PASSWORD=postgres \
 --     -v "$PWD/supabase/migrations/20270101140000_cover_reports.sql":/mig.sql:ro \
+--     -v "$PWD/supabase/migrations/20270101150000_cover_uploads_are_immutable.sql":/mig2.sql:ro \
 --     -v "$PWD/supabase/tests/cover_reports_test.sql":/harness.sql:ro \
 --     postgres:17-alpine
 --   until docker exec covertest pg_isready -U postgres; do sleep 1; done
@@ -47,7 +51,11 @@ create table public.media (
 create table storage.buckets (
   id text primary key,
   name text not null,
-  public boolean not null default false
+  public boolean not null default false,
+  -- Set by 20270101150000: the size and type ceilings, where they are
+  -- actually enforced rather than where the button pretends to enforce them.
+  file_size_limit bigint,
+  allowed_mime_types text[]
 );
 create table storage.objects (
   id uuid primary key default gen_random_uuid(),
@@ -80,8 +88,11 @@ do $$ begin
   create role authenticated;
 exception when duplicate_object then null; end $$;
 
--- --- The migration under test ------------------------------------------------
+-- --- The migrations under test ----------------------------------------------
+-- Two files, applied in order, which is what `db push` does. The second
+-- closes the bait-and-switch the first left open.
 \i /mig.sql
+\i /mig2.sql
 
 -- --- Fixtures ----------------------------------------------------------------
 insert into public.profiles (id, username) values
@@ -275,6 +286,74 @@ begin
     raise exception 'FAIL T9: cover_url was overwritten';
   end if;
   raise notice 'PASS T9: cover_url is kept alongside cover_path';
+end $$;
+
+-- T10: an upload is write-once. This is the bait-and-switch: an adopted cover
+-- that its uploader can still overwrite is a picture everybody sees and one
+-- person controls, reviewed once and mutable forever after.
+do $$
+declare
+  _mutable text[];
+begin
+  select array_agg(polname::text) into _mutable
+    from pg_policy
+   where polrelid = 'storage.objects'::regclass
+     and polcmd in ('w', 'd')
+     and polname like 'media_covers%';
+  if _mutable is not null then
+    raise exception 'FAIL T10: media-covers is still mutable by its uploader: %', _mutable;
+  end if;
+  raise notice 'PASS T10: an upload cannot be changed or removed once it lands';
+end $$;
+
+-- T11: the size and type ceilings live on the bucket. Both clients check them
+-- too, and both checks are UX — rule 8: anything on the user's device can be
+-- bypassed by not using the device.
+do $$
+declare
+  _limit bigint;
+  _types text[];
+begin
+  select file_size_limit, allowed_mime_types into _limit, _types
+    from storage.buckets where id = 'media-covers';
+  if _limit is distinct from 4194304 then
+    raise exception 'FAIL T11: the bucket has no 4 MiB ceiling (got %)', _limit;
+  end if;
+  if _types is null or not ('image/jpeg' = any(_types)) or 'application/pdf' = any(_types) then
+    raise exception 'FAIL T11: the bucket accepts the wrong types (got %)', _types;
+  end if;
+  raise notice 'PASS T11: the bucket carries the size and type ceilings';
+end $$;
+
+-- T12: the column can only hold something shaped like an object path. `media`
+-- is insertable by any authenticated account, so a row can arrive with a
+-- cover_path that never went through report_cover(); it cannot arrive with one
+-- that is not a path.
+do $$
+begin
+  begin
+    insert into public.media (id, kind, title, cover_path)
+    values ('aaaaaaaa-0000-0000-0000-00000000000f', 'book', 'Traversal',
+            '00000000-0000-0000-0000-000000000001/../../etc/passwd');
+    raise exception 'FAIL T12: a traversal-shaped path was stored';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.media (id, kind, title, cover_path)
+    values ('aaaaaaaa-0000-0000-0000-00000000000e', 'book', 'Bare',
+            'not-a-uuid/x.jpg');
+    raise exception 'FAIL T12: a path with no uuid folder was stored';
+  exception when check_violation then null;
+  end;
+
+  -- And the real shape still goes in, or the constraint would be a denial of
+  -- the feature rather than a constraint on it.
+  insert into public.media (id, kind, title, cover_path)
+  values ('aaaaaaaa-0000-0000-0000-00000000000d', 'book', 'Fine',
+          '00000000-0000-0000-0000-000000000001/piranesi.jpg');
+
+  raise notice 'PASS T12: cover_path holds a path or nothing';
 end $$;
 
 select 'cover_reports_test: all assertions passed' as result;

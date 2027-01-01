@@ -115,13 +115,15 @@ jobs:
 
       # Everything report_cover() refuses: somebody else's upload, an upload
       # that isn't there, an unknown reason, a second report from the same
-      # person — plus the adoption rule, which is the whole feature.
+      # person — plus the adoption rule, which is the whole feature, and the
+      # hardening migration that makes an adopted upload immutable.
       - name: Cover reports
         env:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -c 'create database cover_reports_test'
           sudo cp supabase/migrations/20270101140000_cover_reports.sql /mig.sql
+          sudo cp supabase/migrations/20270101150000_cover_uploads_are_immutable.sql /mig2.sql
           psql -h localhost -U postgres -d cover_reports_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/cover_reports_test.sql

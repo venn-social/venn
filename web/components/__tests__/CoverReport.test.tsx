@@ -12,6 +12,15 @@ vi.mock("@/lib/supabase/client", () => ({
   })
 }));
 
+// jsdom has neither createImageBitmap nor a canvas, so the re-encode is
+// stubbed here and tested on its own in lib/__tests__/coverImage.test.ts.
+const prepared = new Blob([new Uint8Array(8)], { type: "image/jpeg" });
+const prepareCover = vi.fn();
+vi.mock("@/lib/coverImage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/coverImage")>()),
+  prepareCover: (file: File) => prepareCover(file)
+}));
+
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh })
@@ -27,6 +36,7 @@ function open(hasCover: boolean) {
 beforeEach(() => {
   rpc.mockReset().mockResolvedValue({ data: { adopted: false }, error: null });
   upload.mockReset().mockResolvedValue({ error: null });
+  prepareCover.mockReset().mockResolvedValue(prepared);
   refresh.mockReset();
 });
 
@@ -105,7 +115,10 @@ describe("CoverReport", () => {
     // Filed, not adopted: this case is only about what was sent.
     await screen.findByText("Thanks — that's been reported.");
 
-    expect(upload).toHaveBeenCalled();
+    // Re-encoded first: an upload that skipped it would carry the GPS of
+    // wherever the picture was taken into a public bucket.
+    expect(prepareCover).toHaveBeenCalled();
+    expect(upload.mock.calls[0][1]).toBe(prepared);
     const path = upload.mock.calls[0][0];
     expect(path.startsWith("u1/")).toBe(true);
     expect(rpc.mock.calls[0][1]._replacement_path).toBe(path);
@@ -142,6 +155,32 @@ describe("CoverReport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Too many cover reports.")).toBeDefined();
+  });
+
+  it("says so when the picture cannot be read, and uploads nothing", async () => {
+    // Also the real check that a file is a picture: a content type can claim
+    // anything, and a decode cannot.
+    const { CoverUnreadableError } = await import("@/lib/coverImage");
+    prepareCover.mockRejectedValue(new CoverUnreadableError());
+    open(false);
+    const file = new File([new Uint8Array(8)], "cover.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Choose a picture"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("That picture couldn't be read. Try a different one.")).toBeDefined();
+    expect(upload).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("will not send a file that is not claiming to be a picture", async () => {
+    open(false);
+    const file = new File([new Uint8Array(8)], "notes.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Choose a picture"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("That file isn't a picture.")).toBeDefined();
+    expect(prepareCover).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("stops asking once it has been reported", async () => {

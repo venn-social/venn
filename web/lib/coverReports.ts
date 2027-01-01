@@ -66,13 +66,6 @@ export const COVER_MIME_TYPES: readonly string[] = [
   "image/heic"
 ];
 
-const EXTENSIONS: Readonly<Record<string, string>> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/heic": "heic"
-};
-
 export class CoverTooLargeError extends Error {
   constructor() {
     super("That picture is too large. Pick one under 4 MB.");
@@ -91,45 +84,58 @@ export class CoverWrongTypeError extends Error {
  * Where one upload lives.
  *
  * The first folder component has to be the uploader's own id, lowercased:
- * that is what the bucket's insert policy checks, and what `report_cover()`
- * checks again before it will attribute the upload to anybody.
+ * that is what the bucket's insert policy checks, what `report_cover()`
+ * checks again before it will attribute the upload to anybody, and what the
+ * `media_cover_path_shape` constraint requires of the stored value.
  *
  * The suffix is random rather than a timestamp: a report already filed may
  * still be pointing at the previous attempt, so a second pick must not land
  * on the same object — and a person can easily make two picks inside the same
  * second.
+ *
+ * Always `.jpg`, because everything is re-encoded before it gets here. See
+ * lib/coverImage.ts for why that happens at all.
  */
-export function coverUploadPath(userId: string, mediaId: string, contentType: string): string {
-  const extension = EXTENSIONS[contentType] ?? "jpg";
+export function coverUploadPath(userId: string, mediaId: string): string {
   const suffix = Math.random().toString(36).slice(2, 10);
-  return `${userId.toLowerCase()}/${mediaId}-${suffix}.${extension}`;
+  return `${userId.toLowerCase()}/${mediaId}-${suffix}.jpg`;
 }
 
 /**
- * Uploads a replacement and returns its object path — not a URL.
+ * Uploads a prepared replacement and returns its object path — not a URL.
  *
  * The path is what `report_cover()` takes, deliberately: a URL from a client
  * is unverifiable (see the migration's header), so the database stores the
  * path and the clients resolve it. Nothing here writes to `public.media`; the
  * RPC decides whether this becomes the cover.
+ *
+ * Takes a prepared JPEG, not the picked file: `prepareCover` has already
+ * downscaled it and dropped its metadata, and doing that here would put a
+ * canvas in a module the server imports.
  */
 export async function uploadCoverReplacement(
   client: SupabaseClient,
   userId: string,
   mediaId: string,
-  file: File
+  image: Blob
 ): Promise<string> {
-  if (!COVER_MIME_TYPES.includes(file.type)) throw new CoverWrongTypeError();
-  if (file.size > COVER_MAX_BYTES) throw new CoverTooLargeError();
+  // The bucket enforces this too, which is the copy that counts (rule 8).
+  // Here it is so the refusal arrives before the upload rather than after it.
+  if (image.size > COVER_MAX_BYTES) throw new CoverTooLargeError();
 
-  const path = coverUploadPath(userId, mediaId, file.type);
-  const { error } = await client.storage.from(COVER_BUCKET).upload(path, file, {
+  const path = coverUploadPath(userId, mediaId);
+  const { error } = await client.storage.from(COVER_BUCKET).upload(path, image, {
     cacheControl: "3600",
-    contentType: file.type,
+    contentType: "image/jpeg",
     upsert: false
   });
   if (error) throw error;
   return path;
+}
+
+/** Whether a picked file is worth trying to decode at all. */
+export function isCoverCandidate(file: File): boolean {
+  return COVER_MIME_TYPES.includes(file.type);
 }
 
 /**
