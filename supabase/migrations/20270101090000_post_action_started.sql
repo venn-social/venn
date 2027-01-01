@@ -1,0 +1,33 @@
+-- =============================================================================
+-- post_action gains 'started' — the thing you are part-way through.
+--
+-- A tester asked for "a reading or watching option to show things in
+-- progress". The library had two states and no middle: something you mean to
+-- get to ('saved'), and something you are done with ('logged' / 'rated').
+-- Most of what anybody is actually doing on a given evening is neither.
+--
+-- A value on the existing enum rather than a boolean column, because
+-- `posts.action` already IS this state machine: one row per (author, media),
+-- moving saved → started → logged. A separate `in_progress` flag would invent
+-- states the product has no meaning for — saved AND in progress — and leave
+-- the clients to agree by hand on which of the two to believe.
+--
+-- ALONE IN THIS FILE ON PURPOSE. `alter type ... add value` may run inside a
+-- transaction on Postgres 12+, but the new value cannot be *used* in the same
+-- one — and `taste_internal.signal_weight` is `language sql`, so its body is
+-- parsed at creation. Recreating it here would fail with "unsafe use of new
+-- value of enum type". The function it needs follows in the next migration.
+--
+-- Nothing else needs changing. Every consumer that means "finished" already
+-- spells it `action in ('logged','rated')` rather than `action <> 'saved'`,
+-- so a new value is excluded from overlap, Year in Review and the
+-- recommendation feed by construction. `posts_author_action_created_idx`
+-- covers the new value the same as the others.
+--
+-- One deliberate non-change: the hall-of-fame CHECK still reads
+-- `hall_position is null or action <> 'saved'`, so something in progress CAN
+-- be starred. Four hundred pages into a book you love is a real thing to say
+-- about yourself; the rule that exists is about things you have not opened.
+-- =============================================================================
+
+alter type public.post_action add value if not exists 'started';

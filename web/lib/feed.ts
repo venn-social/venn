@@ -3,9 +3,9 @@ import { toMedia, type Media, type MediaRow } from "@/lib/media";
 import { toUserProfile, type ProfileRow, type UserProfile } from "@/lib/profile";
 
 /** Mirrors `public.post_action` and ios/Venn/Models/Post.swift's PostAction. */
-export type PostAction = "logged" | "rated" | "saved";
+export type PostAction = "logged" | "rated" | "saved" | "started";
 
-export const POST_ACTIONS: readonly string[] = ["logged", "rated", "saved"];
+export const POST_ACTIONS: readonly string[] = ["logged", "rated", "saved", "started"];
 
 export const FEED_PAGE_SIZE = 20;
 

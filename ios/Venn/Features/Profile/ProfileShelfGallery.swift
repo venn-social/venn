@@ -25,6 +25,11 @@ struct ProfileShelfGallery: View {
     var canEdit = false
     var onEdit: ((LibraryItem) -> Void)?
     var onRemove: ((LibraryItem) -> Void)?
+    /// The one step this shelf can take: Up Next → Now → Collection. Nil
+    /// on the shelves where there is nowhere to move to, so the entry is
+    /// absent rather than shown disabled.
+    var move: ShelfMove?
+    var onMove: ((LibraryItem) -> Void)?
     /// Called with the settled order after a drop.
     var onReorder: (([UUID]) -> Void)?
 
@@ -115,6 +120,11 @@ struct ProfileShelfGallery: View {
     private func menu(for item: LibraryItem) -> some View {
         if canEdit {
             Button("Edit", systemImage: "pencil") { onEdit?(item) }
+            if let move, let onMove {
+                Button(move.label(for: item.media.kind), systemImage: move.systemImage) {
+                    onMove(item)
+                }
+            }
             Button("Remove", systemImage: "trash", role: .destructive) { onRemove?(item) }
         }
     }

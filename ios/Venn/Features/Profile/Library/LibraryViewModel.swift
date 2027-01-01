@@ -48,6 +48,8 @@ final class LibraryViewModel {
             return try await service.watchlist(for: userID, kind: kind)
         case .collection:
             return try await service.collection(for: userID, kind: kind)
+        case .inProgress:
+            return try await service.inProgress(for: userID, kind: kind)
         case .favorites:
             assertionFailure("Favorites has no drill-down; ProfileViewModel loads it")
             return []

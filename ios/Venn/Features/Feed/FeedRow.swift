@@ -89,9 +89,14 @@ struct FeedRow<Overlay: View>: View {
             }
             .buttonStyle(.plain)
 
-            Text(feedPost.post.action.rawValue)
-                .font(Theme.Font.caption)
-                .foregroundStyle(Theme.Color.textSecondary)
+            Text(
+                ProgressShelf.feedVerb(
+                    for: feedPost.post.action,
+                    kind: feedPost.media.kind
+                )
+            )
+            .font(Theme.Font.caption)
+            .foregroundStyle(Theme.Color.textSecondary)
 
             Spacer(minLength: Theme.Spacing.sm)
             Text(RelativeTime.short(from: feedPost.post.createdAt))

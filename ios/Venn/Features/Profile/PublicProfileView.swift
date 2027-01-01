@@ -24,6 +24,8 @@ struct PublicProfileView: View {
     /// Favorites opens on them — which on somebody else's page is the
     /// answer to the question you came to ask.
     @State private var chosenShelf: ProfileShelf?
+    /// The list opened from the strip under the header.
+    @State private var openedList: UserList?
     /// How the wall is cut. Someone else's shelf gets the same control as
     /// your own — arranging what a friend has logged by year or by what
     /// they loved is the point of looking at it.
@@ -45,6 +47,13 @@ struct PublicProfileView: View {
                 kind: destination.kind,
                 service: FollowService(client: clientProvider.client)
             ))
+        }
+        .navigationDestination(item: $openedList) { list in
+            ListDetailView(
+                list: list,
+                viewerID: list.ownerID,
+                service: ListService(client: clientProvider.client)
+            )
         }
         // No `.navigationDestination(for: Media.self)` here on purpose: both
         // stacks this screen is pushed onto (Profile and Explorer) already
@@ -96,6 +105,17 @@ struct PublicProfileView: View {
                     lockedContent
                 } else {
                     overlapSection
+                    // Only their public lists come back — RLS filters the
+                    // rest, so there is no is_public check here to drift
+                    // from the policy. Same component and same place as on
+                    // your own profile, which web reached the other way
+                    // round: it showed a stranger's lists and none of yours.
+                    ProfileListsStrip(
+                        ownerID: snapshot.profile.id,
+                        service: ListService(client: clientProvider.client)
+                    ) {
+                        openedList = $0
+                    }
                     ShelfTabs(
                         selection: Binding(
                             get: { snapshot.startingShelf(preferring: chosenShelf) },

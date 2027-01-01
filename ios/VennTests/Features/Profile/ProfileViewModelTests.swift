@@ -26,7 +26,14 @@ struct ProfileViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.state == .loaded(
-            .init(profile: profile, followCounts: counts, favorites: [], collection: [], watchlist: [])
+            .init(
+                profile: profile,
+                followCounts: counts,
+                favorites: [],
+                inProgress: [],
+                collection: [],
+                watchlist: []
+            )
         ))
         #expect(service.lastRequestedID == profile.id)
         #expect(service.lastFollowCountsID == profile.id)
@@ -110,6 +117,7 @@ struct ProfileViewModelTests {
                 profile: profile,
                 followCounts: FollowCounts(followers: 2, following: 0),
                 favorites: [],
+                inProgress: [],
                 collection: [],
                 watchlist: []
             )
@@ -130,7 +138,14 @@ struct ProfileViewModelTests {
         await viewModel.refreshFollowCounts()
 
         #expect(viewModel.state == .loaded(
-            .init(profile: profile, followCounts: counts, favorites: [], collection: [], watchlist: [])
+            .init(
+                profile: profile,
+                followCounts: counts,
+                favorites: [],
+                inProgress: [],
+                collection: [],
+                watchlist: []
+            )
         ))
     }
 
@@ -157,6 +172,16 @@ struct ProfileViewModelTests {
     }
 }
 
+/// One ``ProfileServicing/moveAction(postID:from:to:)`` call. Shared by the
+/// fakes in this target: the guard that was sent matters as much as the
+/// destination, and a test that only checks the destination would pass
+/// against a write that can demote a finished log.
+struct ShelfMoveCall: Equatable {
+    let postID: UUID
+    let from: PostAction
+    let to: PostAction
+}
+
 final class FakeProfileService: ProfileServicing, @unchecked Sendable {
     struct UpdateCall: Equatable {
         let userID: UUID
@@ -169,6 +194,11 @@ final class FakeProfileService: ProfileServicing, @unchecked Sendable {
     var uploadAvatarResult: Result<URL, Error> = .success(URL(filePath: "/dev/null"))
     var followCountsResult: Result<FollowCounts, Error> = .success(.zero)
     var collectionResult: Result<[LibraryItem], Error> = .success([])
+    var inProgressResult: Result<[LibraryItem], Error> = .success([])
+    /// Every ``moveAction(postID:from:to:)`` call, so a test can assert the
+    /// guard that was sent with it.
+    private(set) var moves: [ShelfMoveCall] = []
+    var moveError: Error?
     var watchlistResult: Result<[LibraryItem], Error> = .success([])
     private(set) var lastRequestedID: UUID?
     private(set) var lastFollowCountsID: UUID?
@@ -211,8 +241,20 @@ final class FakeProfileService: ProfileServicing, @unchecked Sendable {
         try collectionResult.get()
     }
 
+    func inProgress(for _: UUID, kind _: MediaKind?) async throws -> [LibraryItem] {
+        try inProgressResult.get()
+    }
+
     func removeFromLibrary(postID _: UUID) async throws {}
     func updateRating(postID _: UUID, action _: PostAction, rating _: Double?) async throws {}
+
+    func moveAction(postID: UUID, from: PostAction, to: PostAction) async throws {
+        moves.append(ShelfMoveCall(postID: postID, from: from, to: to))
+        if let moveError {
+            throw moveError
+        }
+    }
+
     func updateCaption(postID _: UUID, caption _: String) async throws {}
     func reorderLibrary(postIDs _: [UUID]) async throws {}
 

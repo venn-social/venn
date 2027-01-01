@@ -4,7 +4,10 @@ import Supabase
 /// A user-curated list. Distinct from the Collection and Watchlist shelves,
 /// which are *derived* from what you logged — a list is *authored*, and its
 /// order is a statement.
-struct UserList: Identifiable, Equatable, Sendable {
+/// Hashable so a profile can push one onto its navigation stack — the
+/// strip under the header is the only place a list is reached by value
+/// rather than by opening the Lists screen first.
+struct UserList: Identifiable, Equatable, Hashable, Sendable {
     let id: UUID
     let ownerID: UUID
     let title: String

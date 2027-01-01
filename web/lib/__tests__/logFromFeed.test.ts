@@ -26,6 +26,12 @@ function makeClient(): { client: SupabaseClient; recorded: Recorded } {
             filters.push([column, value]);
             return chain;
           }),
+          // Recorded the same way as `eq`: what matters to these tests is
+          // which column is narrowed to what, not the operator it took.
+          in: vi.fn((column: string, values_: unknown) => {
+            filters.push([column, values_]);
+            return chain;
+          }),
           then: (resolve: (r: { error: null }) => unknown) => {
             recorded.update.push({ values, filters });
             return Promise.resolve(resolve({ error: null }));
@@ -51,9 +57,14 @@ describe("logFromFeed", () => {
     expect(recorded.upsert[0].options.ignoreDuplicates).toBe(true);
   });
 
-  it("promotes only a watchlist row", async () => {
+  it("promotes only an unfinished row", async () => {
     // The action filter is the whole guard: without it the update would
     // demote anything already rated back to a bare log.
+    //
+    // Both unfinished states, since `started` shipped: something you are
+    // half-way through is exactly what you are most likely to log from the
+    // feed, and leaving it out would have left it stuck on the Now shelf
+    // with the feed reporting success.
     const { client, recorded } = makeClient();
     await logFromFeed(client, { authorId: AUTHOR, mediaId: MEDIA });
 
@@ -62,7 +73,7 @@ describe("logFromFeed", () => {
     expect(recorded.update[0].filters).toEqual([
       ["author_id", AUTHOR],
       ["media_id", MEDIA],
-      ["action", "saved"]
+      ["action", ["saved", "started"]]
     ]);
   });
 

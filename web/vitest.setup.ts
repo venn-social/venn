@@ -1,3 +1,5 @@
+import { configure } from "@testing-library/react";
+
 /**
  * Browser APIs jsdom does not implement, stubbed once for every suite.
  *
@@ -49,3 +51,18 @@ if (typeof HTMLDialogElement.prototype.close !== "function") {
     this.dispatchEvent(new Event("close"));
   };
 }
+
+/**
+ * How long `findBy*` and `waitFor` keep trying.
+ *
+ * Testing Library's default is one second, which is plenty for a component
+ * that settles on its own but not for the composer, whose search is debounced
+ * by 300 ms of *real* time. Under a loaded machine — ninety-odd suites, each
+ * building its own jsdom — that margin is thin enough that the same test
+ * passes twice and fails once, which is the worst kind of test: the suite
+ * teaches people to re-run rather than to read.
+ *
+ * Five seconds is still a ceiling, not a delay: a passing assertion returns
+ * the moment it is true. Only a real failure waits the full time.
+ */
+configure({ asyncUtilTimeout: 5000 });

@@ -25,6 +25,9 @@ enum PostAction: String, Codable, CaseIterable, Hashable {
     case rated
     /// Author added it to their list of intended-to-consume items.
     case saved
+    /// Author is part-way through it — reading, watching, listening.
+    /// Mirrors `public.post_action`'s `started` (20270101090000).
+    case started
 }
 
 extension Post {

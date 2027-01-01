@@ -45,6 +45,11 @@ protocol ProfileServicing: Sendable {
     /// `kind` to scope; nil returns all kinds.
     func collection(for userID: UUID, kind: MediaKind?) async throws -> [LibraryItem]
 
+    /// Items the user is part-way through (`action = 'started'`). Its own
+    /// action rather than a flag on `saved`, so the three shelves stay
+    /// disjoint and nothing has to decide which of two columns to believe.
+    func inProgress(for userID: UUID, kind: MediaKind?) async throws -> [LibraryItem]
+
     /// Delete a single post row (the user's own). RLS prevents deleting
     /// other users' posts server-side; the app only surfaces this action on
     /// the signed-in user's own library.
@@ -53,6 +58,18 @@ protocol ProfileServicing: Sendable {
     /// Change the rating on a post you already have. Only touches action and
     /// rating; the caption and media stay as they were.
     func updateRating(postID: UUID, action: PostAction, rating: Double?) async throws
+
+    /// Move a post one step along the library: Up Next → Now → Collection.
+    ///
+    /// Guarded on the action it moves *from*, not just the row id. A shelf
+    /// rendered a minute ago may describe a row another device has since
+    /// moved, and a write that matches nothing is better than one that
+    /// demotes a finished log back to in-progress.
+    ///
+    /// Leaves the rating alone: somebody may have rated a thing while they
+    /// were part-way through it, and finishing it is not a reason to forget
+    /// what they said.
+    func moveAction(postID: UUID, from: PostAction, to: PostAction) async throws
 
     /// Change the note on a post you already have.
     ///
@@ -198,12 +215,29 @@ struct ProfileService: ProfileServicing {
         )
     }
 
+    func inProgress(for userID: UUID, kind: MediaKind?) async throws -> [LibraryItem] {
+        try await libraryItems(for: userID, actions: [PostAction.started.rawValue], kind: kind)
+    }
+
     func updateRating(postID: UUID, action: PostAction, rating: Double?) async throws {
         do {
             try await client
                 .from("posts")
                 .update(RatingUpdatePayload(action: action, rating: rating))
                 .eq("id", value: postID)
+                .execute()
+        } catch {
+            throw AppError.from(error)
+        }
+    }
+
+    func moveAction(postID: UUID, from: PostAction, to: PostAction) async throws {
+        do {
+            try await client
+                .from("posts")
+                .update(["action": to.rawValue])
+                .eq("id", value: postID)
+                .eq("action", value: from.rawValue)
                 .execute()
         } catch {
             throw AppError.from(error)

@@ -32,6 +32,9 @@ struct ProfileView: View {
     /// here rather than through `MainView`'s side menu so the profile owns
     /// the one place lists are now visible from.
     @State private var showLists = false
+    /// The list opened from the strip, pushed rather than presented — it is
+    /// a place, not a task.
+    @State private var openedList: UserList?
     /// Why the last edit did not land. The sheet stays open behind it, so
     /// nothing typed is lost to a failed write.
     @State private var editError: String?
@@ -58,6 +61,15 @@ struct ProfileView: View {
                 }
                 .navigationDestination(for: Media.self) { media in
                     MediaDetailView(media: media)
+                }
+                // By item rather than by value: this stack has no path
+                // binding, and a list is reached from exactly one control.
+                .navigationDestination(item: $openedList) { list in
+                    ListDetailView(
+                        list: list,
+                        viewerID: list.ownerID,
+                        service: ListService(client: clientProvider.client)
+                    )
                 }
                 .sheet(item: $editingItem) { item in
                     LogEditSheet(item: item) { action, rating, caption in
@@ -135,10 +147,10 @@ struct ProfileView: View {
                     actionButtons
                     ProfileListsStrip(
                         ownerID: profile.id,
-                        service: ListService(client: clientProvider.client)
-                    ) {
-                        showLists = true
-                    }
+                        service: ListService(client: clientProvider.client),
+                        onOpen: { openedList = $0 },
+                        onOpenAll: { showLists = true }
+                    )
                     HStack {
                         ShelfTabs(
                             selection: Binding(
@@ -233,6 +245,11 @@ struct ProfileView: View {
                 canEdit: kindFilter == nil,
                 onEdit: { editingItem = $0 },
                 onRemove: { item in Task { await remove(item, from: shelf) } },
+                move: ShelfMove.forward(from: shelf),
+                onMove: { item in
+                    guard let step = ShelfMove.forward(from: shelf) else { return }
+                    Task { await move(item, step) }
+                },
                 onReorder: { order in Task { await reorder(order, on: shelf, in: shown) } }
             )
         }
@@ -286,6 +303,18 @@ struct ProfileView: View {
         }
         let service = ProfileService(client: clientProvider.client)
         try? await service.removeFromLibrary(postID: item.id)
+        await viewModel?.load()
+    }
+
+    /// Move something one step along the library.
+    ///
+    /// Reloads rather than patching the snapshot in place: the item leaves
+    /// one shelf and joins another, which changes which tabs exist — Now
+    /// appears the moment its first item lands, and disappears when the
+    /// last one leaves.
+    private func move(_ item: LibraryItem, _ step: ShelfMove) async {
+        let service = ProfileService(client: clientProvider.client)
+        try? await service.moveAction(postID: item.id, from: step.from, to: step.to)
         await viewModel?.load()
     }
 

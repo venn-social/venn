@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Bundle of everything `ProfileView` needs once a profile has loaded — the
-/// row, the follow counts, and the three shelves.
+/// row, the follow counts, and the shelves.
 /// Carried by `ProfileViewModel.State.loaded` so the view renders the full
 /// surface from a single state transition.
 struct ProfileSnapshot: Equatable {
@@ -11,18 +11,21 @@ struct ProfileSnapshot: Equatable {
     /// The handful that represent you, in the order they were arranged. See
     /// ``FavoritesShelf``.
     let favorites: [LibraryItem]
+    /// What is on the go. See ``ProgressShelf``.
+    let inProgress: [LibraryItem]
     let collection: [LibraryItem]
     let watchlist: [LibraryItem]
 
     /// What sits on one shelf.
     ///
     /// Here rather than in each view because both ``ProfileView`` and
-    /// ``PublicProfileView`` render the same three tabs, and a two-way
+    /// ``PublicProfileView`` render the same tabs, and a two-way
     /// `shelf == .collection ? … : …` in each of them silently sent
     /// Favorites to Up Next the moment a third shelf existed.
     func items(on shelf: ProfileShelf) -> [LibraryItem] {
         switch shelf {
         case .favorites: favorites
+        case .inProgress: inProgress
         case .collection: collection
         case .watchlist: watchlist
         }
@@ -30,13 +33,20 @@ struct ProfileSnapshot: Equatable {
 
     /// The tabs this profile has earned.
     ///
-    /// Favorites only appears once it holds something. It is filled from the
-    /// composer, not from the profile, so an empty Favorites tab would be a
-    /// dead end with nothing to say and no way out of it — and it would be
-    /// the *first* tab, which is the worst place for one. Matches web, which
-    /// builds its tab list the same way.
+    /// Favorites and Now only appear once they hold something. Neither is
+    /// filled from the profile — Favorites from the composer, Now from the
+    /// saved shelf — so an empty tab would be a dead end with nothing to say
+    /// and no way out of it, and both sit ahead of Collection, which is the
+    /// worst place for one. Matches web, which builds its tab list the same
+    /// way.
     var shelves: [ProfileShelf] {
-        ProfileShelf.allCases.filter { $0 != .favorites || !favorites.isEmpty }
+        ProfileShelf.allCases.filter { shelf in
+            switch shelf {
+            case .favorites: !favorites.isEmpty
+            case .inProgress: !inProgress.isEmpty
+            default: true
+            }
+        }
     }
 
     /// Which tab to open on, given whatever the viewer last chose.
@@ -91,11 +101,13 @@ final class ProfileViewModel {
             async let followCounts = service.followCounts(for: userID)
             async let collection = service.collection(for: userID, kind: nil)
             async let watchlist = service.watchlist(for: userID, kind: nil)
+            async let inProgress = service.inProgress(for: userID, kind: nil)
             async let favorites = favoritesService.favorites(for: userID)
             let snapshot = try await ProfileSnapshot(
                 profile: profile,
                 followCounts: followCounts,
                 favorites: favorites,
+                inProgress: inProgress,
                 collection: collection,
                 watchlist: watchlist
             )
@@ -119,6 +131,7 @@ final class ProfileViewModel {
             profile: snapshot.profile,
             followCounts: counts,
             favorites: snapshot.favorites,
+            inProgress: snapshot.inProgress,
             collection: snapshot.collection,
             watchlist: snapshot.watchlist
         ))
@@ -135,6 +148,7 @@ final class ProfileViewModel {
             profile: snapshot.profile,
             followCounts: snapshot.followCounts,
             favorites: snapshot.favorites.filter { $0.id != item.id },
+            inProgress: snapshot.inProgress,
             collection: snapshot.collection,
             watchlist: snapshot.watchlist
         ))
@@ -155,6 +169,7 @@ final class ProfileViewModel {
             profile: snapshot.profile,
             followCounts: snapshot.followCounts,
             favorites: items,
+            inProgress: snapshot.inProgress,
             collection: snapshot.collection,
             watchlist: snapshot.watchlist
         ))

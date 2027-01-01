@@ -68,14 +68,21 @@ struct LibraryImporter {
         let candidate: MediaCandidate
     }
 
-    /// Keeps the most informative entry per catalog item — rated over logged
-    /// over saved — matching how the server collapses one item to one post.
+    /// Keeps the most informative entry per catalog item — rated over
+    /// logged over started over saved — matching how the server collapses
+    /// one item to one post.
+    ///
+    /// `started` is ranked although no importer emits it today: Goodreads
+    /// and Letterboxd export what you finished and what you mean to get to,
+    /// not what you are part-way through. It is here so a future importer
+    /// that does cannot land a hole in this ordering.
     static func dedupe(_ matched: [Matched]) -> [Matched] {
         func rank(_ action: PostAction) -> Int {
             switch action {
             case .rated: 0
             case .logged: 1
-            case .saved: 2
+            case .started: 2
+            case .saved: 3
             }
         }
         var order: [String] = []

@@ -16,12 +16,20 @@ import SwiftUI
 /// Loads itself rather than being fed by ``ProfileViewModel``: a profile
 /// without its lists is a profile, and a failed list query should cost the
 /// strip rather than the screen.
+///
+/// On somebody else's profile it shows what they have made public — RLS
+/// filters the rest, so there is no `is_public` check here to drift from
+/// the policy — and drops the All / Make one link, which would lead
+/// nowhere.
 struct ProfileListsStrip: View {
     let ownerID: UUID
     let service: any ListServicing
-    /// Opens the Lists screen — the profile has no stack of its own to
-    /// push a list onto, so the host decides where "All" goes.
-    let onOpenAll: () -> Void
+    /// Open one list. The host owns the navigation stack, so it decides
+    /// where a list goes.
+    let onOpen: (UserList) -> Void
+    /// Open the Lists screen. Nil on somebody else's profile, where there
+    /// is no index of theirs to show and nothing of yours to make.
+    var onOpenAll: (() -> Void)?
 
     @State private var lists: [UserList] = []
 
@@ -32,20 +40,28 @@ struct ProfileListsStrip: View {
                     .font(Theme.Font.footnote.weight(.semibold))
                     .foregroundStyle(Theme.Color.textPrimary)
                 Spacer(minLength: Theme.Spacing.md)
-                Button(lists.isEmpty ? "Make one" : "All", action: onOpenAll)
-                    .font(Theme.Font.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.Color.accent)
+                if let onOpenAll {
+                    Button(lists.isEmpty ? "Make one" : "All", action: onOpenAll)
+                        .font(Theme.Font.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.Color.accent)
+                }
             }
 
             if lists.isEmpty {
-                Text("Group your logs however you like — a night, a mood, a year.")
-                    .font(Theme.Font.footnote)
-                    .foregroundStyle(Theme.Color.textSecondary)
+                Text(
+                    onOpenAll == nil
+                        ? "No lists yet."
+                        : "Group your logs however you like — a night, a mood, a year."
+                )
+                .font(Theme.Font.footnote)
+                .foregroundStyle(Theme.Color.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.Spacing.sm) {
                         ForEach(lists) { list in
-                            Button(action: onOpenAll) {
+                            Button {
+                                onOpen(list)
+                            } label: {
                                 Text(list.title)
                                     .font(Theme.Font.footnote)
                                     .foregroundStyle(Theme.Color.textPrimary)
@@ -61,9 +77,12 @@ struct ProfileListsStrip: View {
                 .scrollClipDisabled()
             }
         }
-        .task {
-            // Quiet on failure: see the type's note.
-            lists = await (try? service.lists(ownerID: ownerID)) ?? []
-        }
+        .task(load)
+    }
+
+    /// Quiet on failure: see the type's note.
+    @Sendable
+    private func load() async {
+        lists = await (try? service.lists(ownerID: ownerID)) ?? []
     }
 }
