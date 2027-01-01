@@ -13,6 +13,8 @@
 --   4. An upload cannot be changed after it lands. Otherwise an adopted cover
 --      is a bait-and-switch: get a real jacket accepted, then overwrite the
 --      bytes with anything, on a row nobody reviews again.
+--   5. The bucket does not list itself. Reading a cover is for everybody;
+--      reading the directory of who uploaded what is not.
 --
 -- Same shape as the other harnesses here: no Supabase stack and no pgTAP,
 -- just a plain postgres image, a hand-built base schema, the REAL migration
@@ -22,6 +24,7 @@
 --   docker run -d --name covertest -e POSTGRES_PASSWORD=postgres \
 --     -v "$PWD/supabase/migrations/20270101140000_cover_reports.sql":/mig.sql:ro \
 --     -v "$PWD/supabase/migrations/20270101150000_cover_uploads_are_immutable.sql":/mig2.sql:ro \
+--     -v "$PWD/supabase/migrations/20270101160000_covers_are_not_a_directory.sql":/mig3.sql:ro \
 --     -v "$PWD/supabase/tests/cover_reports_test.sql":/harness.sql:ro \
 --     postgres:17-alpine
 --   until docker exec covertest pg_isready -U postgres; do sleep 1; done
@@ -83,16 +86,22 @@ language sql stable as $$ select uid from auth.state $$;
 create or replace function public.rl_check(_key text, _limit int, _window interval)
 returns boolean language sql as $$ select true $$;
 
--- RLS policies in the migration reference `authenticated`.
+-- RLS policies in the migration reference `authenticated`, and the grants
+-- reference `anon`.
 do $$ begin
   create role authenticated;
 exception when duplicate_object then null; end $$;
+do $$ begin
+  create role anon;
+exception when duplicate_object then null; end $$;
 
 -- --- The migrations under test ----------------------------------------------
--- Two files, applied in order, which is what `db push` does. The second
--- closes the bait-and-switch the first left open.
+-- Three files, applied in order, which is what `db push` does. The second
+-- closes the bait-and-switch the first left open; the third stops the bucket
+-- listing itself and shuts the door on anonymous callers properly.
 \i /mig.sql
 \i /mig2.sql
+\i /mig3.sql
 
 -- --- Fixtures ----------------------------------------------------------------
 insert into public.profiles (id, username) values
@@ -354,6 +363,40 @@ begin
           '00000000-0000-0000-0000-000000000001/piranesi.jpg');
 
   raise notice 'PASS T12: cover_path holds a path or nothing';
+end $$;
+
+-- T13: the bucket is not a directory. A public bucket serves its objects
+-- without consulting policies at all, so a SELECT policy here adds nothing to
+-- rendering and everything to `list()` — an enumeration of who uploaded a
+-- replacement for what, folder-named by user id, including the ones that were
+-- never adopted.
+do $$
+declare
+  _readable text[];
+begin
+  select array_agg(polname::text) into _readable
+    from pg_policy
+   where polrelid = 'storage.objects'::regclass
+     and polcmd = 'r'
+     and polname like 'media_covers%';
+  if _readable is not null then
+    raise exception 'FAIL T13: media-covers can still be listed: %', _readable;
+  end if;
+  raise notice 'PASS T13: the bucket serves covers without listing them';
+end $$;
+
+-- T14: anonymous callers are refused at the door rather than three lines in.
+-- `revoke ... from public` does not touch the explicit grant Supabase's
+-- default privileges give `anon`, which is the mistake this corrects.
+do $$
+begin
+  if has_function_privilege('anon', 'public.report_cover(uuid, text, text)', 'execute') then
+    raise exception 'FAIL T14: anon can still execute report_cover';
+  end if;
+  if not has_function_privilege('authenticated', 'public.report_cover(uuid, text, text)', 'execute') then
+    raise exception 'FAIL T14: authenticated can no longer execute report_cover';
+  end if;
+  raise notice 'PASS T14: only signed-in callers may reach report_cover';
 end $$;
 
 select 'cover_reports_test: all assertions passed' as result;

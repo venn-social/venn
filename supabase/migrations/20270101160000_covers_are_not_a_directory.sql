@@ -1,0 +1,47 @@
+-- =============================================================================
+-- 20270101160000_covers_are_not_a_directory.sql — stop the bucket listing itself.
+-- =============================================================================
+-- Two corrections to 20270101140000, both of which were me assuming rather than
+-- reading. Neither was exploitable for anything dramatic; both made the schema
+-- claim something it was not doing.
+--
+-- ONE. `media_covers_read_all` was added so covers would render. It does not do
+-- that, and never did. Supabase's own documentation is explicit: "A public
+-- bucket needs no policy for downloads by URL, so don't add a SELECT policy to
+-- make files readable" — Storage skips access controls entirely when it serves
+-- a file from a public bucket, which is the route `getPublicUrl` produces and
+-- the only route either client uses.
+--
+-- What the policy DID do is let anyone — including `anon`, since it had no
+-- `to` clause — call `list()` on the bucket and read back every object in it.
+-- The folder names are user ids, so that is an enumeration of who uploaded a
+-- replacement for what, including the ones that were never adopted because the
+-- title already had a cover. Supabase lints for exactly this shape
+-- (0025_public_bucket_allows_listing). Reading a cover is supposed to be
+-- possible for everybody; reading the *directory* was never intended.
+--
+-- Dropping it cannot break the feature:
+--   * Rendering goes through the public object route, which ignores policies.
+--   * `report_cover()`'s "is the object actually there" check runs as the
+--     function's owner, `postgres`, which has BYPASSRLS — verified against
+--     production rather than assumed this time.
+--   * Nothing had been adopted yet, so there was no cover anywhere to break.
+--
+-- TWO. The previous migration wrote `revoke all on function ... from public`
+-- intending to deny anonymous callers, and that is not what it does: `public`
+-- is the pseudo-role, and Supabase's default privileges grant EXECUTE to
+-- `anon` explicitly, so the revoke left that grant standing. The function
+-- refuses a null `auth.uid()` in its first three lines, so an anonymous call
+-- has always failed — but it failed inside the function instead of at the
+-- door, and the security advisor was right to say so.
+--
+-- `avatars` carries the same blanket read policy from 20260612120000 and ten
+-- other functions carry the same `anon` grant. Both are pre-existing, neither
+-- belongs to this feature, and both are logged rather than changed here.
+--
+-- Idempotent: safe to replay.
+-- =============================================================================
+
+drop policy if exists media_covers_read_all on storage.objects;
+
+revoke execute on function public.report_cover(uuid, text, text) from anon;
