@@ -73,7 +73,9 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
         } else {
           if (standing) await removeFromLibrary(client, standing.postId);
           await saveToWatchlist(client, { authorId: userId, mediaId });
-          setStanding({ postId: "", action: "saved", hallPosition: null });
+          // A watchlist row carries no rating by definition: you cannot
+          // have rated a thing you have not got to.
+          setStanding({ postId: "", action: "saved", rating: null, hallPosition: null });
         }
       } else if (slot === "log") {
         if (inCollection) {
@@ -81,7 +83,7 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           setStanding(null);
         } else {
           await logFromFeed(client, { authorId: userId, mediaId });
-          setStanding({ postId: "", action: "logged", hallPosition: null });
+          setStanding({ postId: "", action: "logged", rating: null, hallPosition: null });
         }
       } else if (inProfile) {
         await removeFromHall(client, { authorId: userId, mediaId });
@@ -92,7 +94,14 @@ export function MediaActions({ userId, mediaId, mediaKind, initialStanding }: Me
           setError("Your profile already holds twelve. Take one out to add this.");
           return;
         }
-        setStanding({ postId: standing?.postId ?? "", action: "rated", hallPosition: 1 });
+        // Starring does not change what you said about it, so whatever
+        // rating was already there carries over.
+        setStanding({
+          postId: standing?.postId ?? "",
+          action: "rated",
+          rating: standing?.rating ?? null,
+          hallPosition: 1
+        });
       }
       // The server rendered this page's standing; re-read it rather than
       // trusting the optimistic shape, which does not know its own post id.

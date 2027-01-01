@@ -49,10 +49,13 @@ struct MediaStanding: Equatable, Hashable, Sendable {
     /// has just written, and does not know — or need — the row's id. Web's
     /// media page uses it to take the title back out of the library, and
     /// invents an empty string for the same case; nil says the same thing
-    /// without pretending to be an id. iOS has no media page yet, so here
-    /// it is carried for parity and read by nothing.
+    /// without pretending to be an id.
     let postID: UUID?
     let action: PostAction
+    /// What you said about it, when you said anything. Null on a bookmark
+    /// by definition, and on a log you left unrated — which is itself an
+    /// answer, so the detail screen reads it rather than guessing.
+    let rating: Double?
     let hallPosition: Int?
 
     var isFavorite: Bool {
@@ -89,7 +92,7 @@ struct FavoritesService: FavoritesServicing {
         do {
             let rows: [StandingRow] = try await client
                 .from("posts")
-                .select("id, action, hall_position")
+                .select("id, action, rating, hall_position")
                 .eq("author_id", value: userID)
                 .eq("media_id", value: mediaID)
                 .limit(1)
@@ -98,7 +101,12 @@ struct FavoritesService: FavoritesServicing {
             guard let row = rows.first, let action = PostAction(rawValue: row.action) else {
                 return nil
             }
-            return MediaStanding(postID: row.id, action: action, hallPosition: row.hallPosition)
+            return MediaStanding(
+                postID: row.id,
+                action: action,
+                rating: row.rating,
+                hallPosition: row.hallPosition
+            )
         } catch {
             throw AppError.from(error)
         }
@@ -195,10 +203,11 @@ struct FavoritesService: FavoritesServicing {
 private struct StandingRow: Decodable {
     let id: UUID
     let action: String
+    let rating: Double?
     let hallPosition: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, action
+        case id, action, rating
         case hallPosition = "hall_position"
     }
 }

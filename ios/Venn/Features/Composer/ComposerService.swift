@@ -210,7 +210,7 @@ struct ComposerService: ComposerServicing {
         try await FavoritesService(client: client).add(
             authorID: authorID,
             mediaID: mediaID,
-            standing: MediaStanding(postID: nil, action: action, hallPosition: nil)
+            standing: MediaStanding(postID: nil, action: action, rating: nil, hallPosition: nil)
         )
     }
 

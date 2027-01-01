@@ -280,7 +280,7 @@ export function Composer({
         const placed = await addToHall(supabase, {
           authorId: userId,
           mediaId,
-          standing: { postId: "", action: postAction, hallPosition: null }
+          standing: { postId: "", action: postAction, rating: null, hallPosition: null }
         });
         if (placed.full) {
           setError(`Logged, but ${FAVORITES_FULL.toLowerCase()}.`);

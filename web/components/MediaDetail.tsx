@@ -4,9 +4,11 @@ import { DetailUnavailable } from "@/components/DetailUnavailable";
 import { MediaCover } from "@/components/MediaCover";
 import { StarIcon } from "@/components/Icon";
 import { MediaActions } from "@/components/MediaActions";
+import { MediaFriends } from "@/components/MediaFriends";
 import { WatchLinks } from "@/components/WatchLinks";
 import { regionFrom } from "@/lib/catalog/detail";
 import { fetchMediaStanding } from "@/lib/hallOfFame";
+import { fetchFriendStandings, yourStanding } from "@/lib/mediaSocial";
 import { fetchMediaById, formatRuntime, loadMediaDetail } from "@/lib/mediaDetail";
 import { mediaMetadata } from "@/lib/media";
 import { createClient } from "@/lib/supabase/server";
@@ -47,6 +49,15 @@ export async function MediaDetail({ id }: MediaDetailProps) {
     userId: user.id,
     mediaId: media.id
   }).catch(() => null);
+
+  // Who you follow that has it. Non-critical in the same way the standing
+  // is: the screen is worth reading without it, and an empty list and a
+  // failed query render identically on purpose — neither is worth an error
+  // box over a synopsis.
+  const friends = await fetchFriendStandings(supabase, {
+    viewerId: user.id,
+    mediaId: media.id
+  }).catch(() => []);
 
   // The provider is called in-process rather than over HTTP to our own
   // API. Building an outbound URL from the request's Host header and
@@ -90,6 +101,19 @@ export async function MediaDetail({ id }: MediaDetailProps) {
           initialStanding={standing}
         />
       </div>
+
+      {/* In words, under the three glyphs that already imply it. The lit
+          states answer "can I still do this"; they never answered "what did
+          I say about this", which is the first thing a tester asked a title
+          to tell them. Server-rendered from the same standing the controls
+          start from, so the two cannot disagree on arrival. */}
+      {standing && (
+        <p className="-mt-3 text-sm text-(--color-text-secondary)">
+          {yourStanding(standing.action, standing.rating, media.kind, standing.hallPosition !== null)}
+        </p>
+      )}
+
+      <MediaFriends standings={friends} kind={media.kind} />
 
       {detail.unavailable && <DetailUnavailable />}
 
