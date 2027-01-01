@@ -69,18 +69,30 @@ describe("Composer", () => {
     expect(await screen.findByRole("button", { name: "Log" })).toBeDefined();
   });
 
-  it("logs a rated post when a sentiment is chosen", async () => {
+  it("logs a rated post, in the two taps the picker asks for", async () => {
     render(<Composer userId="u1" />);
     await pickTheMovie();
 
-    fireEvent.click(screen.getByRole("button", { name: /Love/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Miss It" }));
     fireEvent.click(screen.getByRole("button", { name: "Log" }));
 
     await waitFor(() => expect(createPost).toHaveBeenCalled());
     expect(createPost.mock.calls[0][1]).toMatchObject({ action: "rated", rating: 5 });
   });
 
-  it("logs a plain post when no sentiment is chosen", async () => {
+  it("settles Maybe on one tap", async () => {
+    render(<Composer userId="u1" />);
+    await pickTheMovie();
+
+    fireEvent.click(screen.getByRole("button", { name: "Maybe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+
+    await waitFor(() => expect(createPost).toHaveBeenCalled());
+    expect(createPost.mock.calls[0][1]).toMatchObject({ action: "rated", rating: 3 });
+  });
+
+  it("logs a plain post when the question goes unanswered", async () => {
     render(<Composer userId="u1" />);
     await pickTheMovie();
 

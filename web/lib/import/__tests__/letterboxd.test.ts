@@ -51,10 +51,12 @@ describe("parseLetterboxdExport", () => {
     expect(map.get("Paddington 2")).toMatchObject({ action: "rated", rating: 5 });
   });
 
-  it("logs a middling rating without a sentiment", () => {
+  it("keeps a middling rating instead of discarding it", () => {
+    // Three stars was the one band the three-way scale could not express, so
+    // it came back as an unrated log and the opinion was lost on the way in.
     expect(map.get("Crouching Tiger, Hidden Dragon")).toMatchObject({
-      action: "logged",
-      rating: null,
+      action: "rated",
+      rating: 3,
       consumedAt: "2023-06-01"
     });
   });

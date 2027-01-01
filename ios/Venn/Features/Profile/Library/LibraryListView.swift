@@ -123,7 +123,7 @@ private struct LibraryItemRow: View {
             MediaCoverThumb(kind: item.media.kind, coverURL: item.media.coverURL)
             details
             Spacer()
-            if let choice = ComposerViewModel.RatingChoice(rating: item.post.rating) {
+            if let choice = Recommendation(rating: item.post.rating) {
                 ratingBadge(choice)
             }
         }
@@ -173,12 +173,12 @@ private struct LibraryItemRow: View {
     /// This row had its own third vocabulary — "Love", "Like", "Meh" —
     /// re-derived from the number, so the same rating read as "Meh" here,
     /// "Disliked" on the profile wall and a thumb-down glyph in the feed.
-    /// ``SentimentMark`` is the one mapping now; this only puts a capsule
+    /// ``RecommendationMark`` is the one mapping now; this only puts a capsule
     /// round it.
-    private func ratingBadge(_ choice: ComposerViewModel.RatingChoice) -> some View {
+    private func ratingBadge(_ choice: Recommendation) -> some View {
         HStack(spacing: Theme.Spacing.xxs) {
-            SentimentMark(choice: choice, size: 11)
-            Text(verbatim: SentimentMark.label(for: choice))
+            RecommendationMark(choice: choice, size: 11)
+            Text(verbatim: choice.phrase)
                 .font(Theme.Font.caption.weight(.semibold))
                 .foregroundStyle(Theme.Color.textPrimary)
         }

@@ -243,7 +243,12 @@ private struct RatingView: View {
                     .padding(.bottom, Theme.Spacing.xl)
             }
         }
-        .navigationTitle("How was it?")
+        // "Log it", not a question: the picker below asks the only question
+        // this screen has, and a navigation bar asking "How was it?" above a
+        // heading asking "Would you recommend it?" is two different questions
+        // about one thing. Named after the action that opened it, which is
+        // what a pushed screen is usually titled.
+        .navigationTitle("Log it")
         .navigationBarTitleDisplayMode(.inline)
         .containerBackground(for: .navigation) {
             Theme.Color.background
@@ -255,55 +260,22 @@ private struct RatingView: View {
         }
     }
 
-    // MARK: - Rating chips
+    // MARK: - Rating
 
+    /// "Would you recommend it?", in two taps.
+    ///
+    /// Was three chips captioned with raw emoji — ❤️ 👍 👎 — which `Icon.tsx`
+    /// on web had already written off for good reasons: emoji draw a
+    /// different picture on every platform, cannot take a tint, and cannot be
+    /// sized against the type beside them. So the two clients were showing
+    /// different glyphs for the same three choices. They now share one mark.
+    /// No identifier on the picker itself. It is a plain stack, which
+    /// SwiftUI does not put in the accessibility tree, so one here resolves
+    /// to nothing and reads as a hook that exists — the UI test was written
+    /// against it and failed on the assertion rather than the flow. The
+    /// tiles carry their own, and those are Buttons.
     private var ratingSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            Text("Rate it")
-                .font(Theme.Font.title3)
-                .foregroundStyle(Theme.Color.textPrimary)
-
-            HStack(spacing: Theme.Spacing.md) {
-                ratingChip(choice: .love, emoji: "❤️", label: "Love")
-                ratingChip(choice: .like, emoji: "👍", label: "Like")
-                ratingChip(choice: .dislike, emoji: "👎", label: "Dislike")
-            }
-        }
-    }
-
-    private func ratingChip(
-        choice: ComposerViewModel.RatingChoice,
-        emoji: String,
-        label: String
-    ) -> some View {
-        let selected = viewModel.ratingChoice == choice
-        return Button {
-            viewModel.ratingChoice = selected ? nil : choice
-        } label: {
-            VStack(spacing: Theme.Spacing.xs) {
-                Text(emoji).font(.title)
-                Text(label)
-                    .font(Theme.Font.caption.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.Color.accent : Theme.Color.textSecondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Theme.Spacing.md)
-            .background(
-                selected
-                    ? Theme.Color.accent.opacity(0.15)
-                    : Theme.Color.surface,
-                in: .rect(cornerRadius: Theme.Radius.md)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.md)
-                    .stroke(
-                        selected ? Theme.Color.accent : Color.clear,
-                        lineWidth: 1.5
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("rating_chip_\(label.lowercased())")
+        RecommendationPicker(value: $viewModel.ratingChoice)
     }
 
     // MARK: - Caption

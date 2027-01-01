@@ -5,33 +5,38 @@ import Testing
 /// The import star scale. Mirrors web's `lib/import/__tests__/rating.test.ts`
 /// — if the two disagree, the same export lands differently per platform.
 struct ImportRatingTests {
-    typealias Choice = ComposerViewModel.RatingChoice
+    typealias Choice = Recommendation
 
     @Test(arguments: [
-        (5.0, Choice?.some(.love)),
-        (4.5, .love),
-        (4.0, .like),
-        (3.5, .like),
-        (3.0, nil),
-        (2.5, nil),
-        (2.0, .dislike),
-        (0.5, .dislike),
+        (5.0, Choice?.some(.dontMiss)),
+        (4.5, .dontMiss),
+        (4.0, .worthIt),
+        (3.5, .worthIt),
+        // The band that used to be thrown away. venn can say "it was fine"
+        // now, so a three-star import keeps its three stars.
+        (3.0, .maybe),
+        (2.5, .maybe),
+        (2.0, .notForMe),
+        (1.5, .notForMe),
+        (1.0, .dontBother),
+        (0.5, .dontBother),
     ])
-    func mapsStarsToASentiment(stars: Double, expected: Choice?) {
+    func mapsStarsToATier(stars: Double, expected: Choice?) {
         #expect(ImportRating.choice(stars: stars) == expected)
     }
 
     @Test
-    func noRatingAndZeroHaveNoSentiment() {
+    func noRatingAndZeroHaveNoAnswerAtAll() {
         #expect(ImportRating.choice(stars: nil) == nil)
         #expect(ImportRating.choice(stars: 0) == nil)
     }
 
     @Test(arguments: [
         (5.0, PostAction.rated, Double?.some(5)),
-        (4.0, .rated, 3),
+        (4.0, .rated, 4),
+        (3.0, .rated, 3),
+        (2.0, .rated, 2),
         (1.0, .rated, 1),
-        (3.0, .logged, nil),
     ])
     func usesTheComposersOwnMapping(stars: Double, action: PostAction, rating: Double?) {
         let result = ImportRating.postValues(stars: stars)

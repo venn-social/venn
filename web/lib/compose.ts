@@ -2,43 +2,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MediaCandidate } from "@/lib/catalog/types";
 import type { PostAction } from "@/lib/feed";
 
-/** The three-way sentiment from the rating step. Null means "skip". */
-export type RatingChoice = "love" | "like" | "dislike";
-
-/** Exactly the mapping ComposerViewModel.submit uses. */
-export function ratingToPost(choice: RatingChoice | null): {
-  action: PostAction;
-  rating: number | null;
-} {
-  switch (choice) {
-    case "love":
-      return { action: "rated", rating: 5 };
-    case "like":
-      return { action: "rated", rating: 3 };
-    case "dislike":
-      return { action: "rated", rating: 1 };
-    default:
-      return { action: "logged", rating: null };
-  }
-}
-
 /**
- * The choice a stored rating corresponds to.
+ * The rating vocabulary moved to `@/lib/recommendation`.
  *
- * The inverse of `ratingToPost`, and the reason venn's own ratings can be
- * shown in the same words they were given in. Mirrors
- * `ComposerViewModel.RatingChoice.init?(rating:)` on iOS, thresholds
- * included, so an editor opens on what the user actually said.
- *
- * Ranges rather than equality: the column is a 0-5 numeric and imports
- * land values between the three the composer writes.
+ * It was three values and one mapping when it lived here, next to the code
+ * that writes a post. It is now five tiers, two steps, a phrase apiece and a
+ * mark apiece, which is a model rather than a helper — and it is read by the
+ * collection's arrangement, the importer and Year in Review, none of which
+ * compose anything. `recommendationToPost` and `ratingToRecommendation` are
+ * the replacements for `ratingToPost` and `ratingToChoice`.
  */
-export function ratingToChoice(rating: number | null): RatingChoice | null {
-  if (rating === null) return null;
-  if (rating >= 5) return "love";
-  if (rating >= 3) return "like";
-  return "dislike";
-}
 
 /** True for the P0429 raised by the posts_rate_limit trigger. */
 export function isRateLimited(error: unknown): boolean {

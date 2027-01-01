@@ -32,10 +32,10 @@ struct YearInReviewKindCard: View {
                 // can read: "★ 3.7" across a year of Love, Like and Dislike
                 // says less than "mostly liked" does, and implies a
                 // precision the scale never had.
-                if let typical = ComposerViewModel.RatingChoice(rating: stats.avgRating) {
+                if let typical = Recommendation(rating: stats.avgRating) {
                     HStack(spacing: Theme.Spacing.xxs) {
-                        SentimentMark(choice: typical, size: 13, isAverage: true)
-                        Text(SentimentMark.averageLabel(for: typical))
+                        RecommendationMark(choice: typical, size: 13, isAverage: true)
+                        Text(typical.averagePhrase)
                             .font(Theme.Font.caption)
                             .foregroundStyle(Theme.Color.textSecondary)
                     }

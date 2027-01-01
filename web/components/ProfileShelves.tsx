@@ -6,7 +6,7 @@ import { LibraryArrangementMenu } from "@/components/LibraryArrangementMenu";
 import { LibraryTile } from "@/components/LibraryTile";
 import { LogEditor } from "@/components/LogEditor";
 import { MediaKindFilter, type KindFilter } from "@/components/MediaKindFilter";
-import { ratingToPost, type RatingChoice } from "@/lib/compose";
+import { recommendationToPost, type Recommendation } from "@/lib/recommendation";
 import {
   arrangeLibrary,
   availableArrangements,
@@ -218,11 +218,11 @@ export function ProfileShelves({
     setEditingId(item.id);
   }
 
-  async function handleRate(item: LibraryItem, choice: RatingChoice | null) {
+  async function handleRate(item: LibraryItem, choice: Recommendation | null) {
     setBusyId(item.id);
     setEditingId(null);
     try {
-      await updatePostRating(createClient(), item.id, ratingToPost(choice));
+      await updatePostRating(createClient(), item.id, recommendationToPost(choice));
       router.refresh();
     } finally {
       setBusyId(null);

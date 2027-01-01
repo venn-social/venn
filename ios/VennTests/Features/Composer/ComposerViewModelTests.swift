@@ -42,7 +42,7 @@ struct ComposerViewModelTests {
     @Test
     func pickSetsCandidateAndResetsActionFields() {
         let viewModel = ComposerViewModel(service: FakeComposerService())
-        viewModel.ratingChoice = .love
+        viewModel.ratingChoice = .dontMiss
         viewModel.caption = "great film"
         viewModel.postToFeed = false
 
@@ -80,7 +80,7 @@ struct ComposerViewModelTests {
     }
 
     @Test
-    func canSubmitTrueWithNoRatingChoice() {
+    func canSubmitTrueWithNoRecommendation() {
         // Skip (nil ratingChoice) is valid — posts as .logged
         let viewModel = ComposerViewModel(service: FakeComposerService())
         viewModel.pick(makeCandidate())
@@ -89,10 +89,10 @@ struct ComposerViewModelTests {
     }
 
     @Test
-    func canSubmitTrueWithRatingChoice() {
+    func canSubmitTrueWithARecommendation() {
         let viewModel = ComposerViewModel(service: FakeComposerService())
         viewModel.pick(makeCandidate())
-        viewModel.ratingChoice = .love
+        viewModel.ratingChoice = .dontMiss
         #expect(viewModel.canSubmit == true)
     }
 
@@ -148,7 +148,7 @@ struct ComposerViewModelTests {
         #expect(viewModel.submitState == .ready)
     }
 
-    // MARK: - RatingChoice → PostAction mapping
+    // MARK: - Recommendation → PostAction mapping
 
     @Test
     func submitLoveMapsToRatedFive() async {
@@ -156,7 +156,7 @@ struct ComposerViewModelTests {
         service.logResult = .success(makePost())
         let viewModel = ComposerViewModel(service: service)
         viewModel.pick(makeCandidate())
-        viewModel.ratingChoice = .love
+        viewModel.ratingChoice = .dontMiss
 
         await viewModel.submit(authorID: UUID())
 
@@ -170,7 +170,7 @@ struct ComposerViewModelTests {
         service.logResult = .success(makePost())
         let viewModel = ComposerViewModel(service: service)
         viewModel.pick(makeCandidate())
-        viewModel.ratingChoice = .dislike
+        viewModel.ratingChoice = .dontBother
 
         await viewModel.submit(authorID: UUID())
 
@@ -179,7 +179,7 @@ struct ComposerViewModelTests {
     }
 
     @Test
-    func submitNilRatingChoiceMapsToLogged() async {
+    func submitNoRecommendationMapsToLogged() async {
         let service = FakeComposerService()
         service.logResult = .success(makePost())
         let viewModel = ComposerViewModel(service: service)

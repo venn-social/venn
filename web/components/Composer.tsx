@@ -7,16 +7,11 @@ import { CandidateList } from "@/components/CandidateList";
 import { ChevronLeftIcon, StarIcon } from "@/components/Icon";
 import { searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { SearchPanel } from "@/components/SearchPanel";
-import { RatingChips } from "@/components/RatingChips";
+import { RecommendationPicker } from "@/components/RecommendationPicker";
 import type { MediaCandidate } from "@/lib/catalog/types";
-import {
-  createPost,
-  isRateLimited,
-  ratingToPost,
-  upsertMedia,
-  type RatingChoice
-} from "@/lib/compose";
+import { createPost, isRateLimited, upsertMedia } from "@/lib/compose";
 import type { MediaKind } from "@/lib/media";
+import { recommendationToPost, type Recommendation } from "@/lib/recommendation";
 import { sanitizeCaption } from "@/lib/sanitize";
 import { addToHall } from "@/lib/hallOfFame";
 import { saveCandidate, saveToWatchlist } from "@/lib/library";
@@ -66,7 +61,7 @@ export function Composer({
   const [candidates, setCandidates] = useState<MediaCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<MediaCandidate | null>(initialPicked);
-  const [rating, setRating] = useState<RatingChoice | null>(null);
+  const [rating, setRating] = useState<Recommendation | null>(null);
   const [caption, setCaption] = useState("");
   /** Put it on the profile as well as in the collection. */
   const [starred, setStarred] = useState(false);
@@ -167,7 +162,9 @@ export function Composer({
     }
 
     const { action: postAction, rating: numericRating } =
-      action === "watchlist" ? { action: "saved" as const, rating: null } : ratingToPost(rating);
+      action === "watchlist"
+        ? { action: "saved" as const, rating: null }
+        : recommendationToPost(rating);
 
     setSubmitting(true);
     try {
@@ -280,7 +277,7 @@ export function Composer({
 
         <h1 className="text-xl font-semibold text-(--color-text-primary)">{picked.title}</h1>
 
-        <RatingChips value={rating} onChange={setRating} />
+        <RecommendationPicker value={rating} onChange={setRating} />
 
         {/* Starring is a statement about you, not about the thing.
             It used to sit in the rating row, separated only by `ml-auto` —

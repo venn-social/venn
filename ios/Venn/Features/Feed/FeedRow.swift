@@ -135,9 +135,9 @@ struct FeedRow<Overlay: View>: View {
             .allowsHitTesting(false)
 
             // What they said about it, in the words they said it in — not a
-            // score. See SentimentMark for why the star had to go.
-            if let choice = ComposerViewModel.RatingChoice(rating: feedPost.post.rating) {
-                SentimentMark(choice: choice, tint: .white)
+            // score. See RecommendationMark for why the star had to go.
+            if let choice = Recommendation(rating: feedPost.post.rating) {
+                RecommendationMark(choice: choice, tint: .white)
                     .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
                     .padding(Theme.Spacing.sm)
             }

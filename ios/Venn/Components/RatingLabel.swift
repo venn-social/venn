@@ -6,7 +6,7 @@ import SwiftUI
 /// For a provider's rating only, which is a real number out of ten and
 /// reads correctly as one. venn's own rating is a three-way sentiment and
 /// must not come through here: showing "Like" as "★ 3.0" made a positive
-/// verdict look like a mediocre review. Use ``SentimentMark`` for that.
+/// verdict look like a mediocre review. Use ``RecommendationMark`` for that.
 struct RatingLabel: View {
     let value: Double
     /// The number's colour. The star stays accent either way.

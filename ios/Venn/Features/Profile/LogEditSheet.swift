@@ -29,7 +29,7 @@ struct LogEditSheet: View {
 
     @Environment(\.dismiss)
     private var dismiss
-    @State private var choice: ComposerViewModel.RatingChoice?
+    @State private var choice: Recommendation?
     @State private var caption = ""
     @FocusState private var noteFocused: Bool
 
@@ -41,11 +41,7 @@ struct LogEditSheet: View {
                         .font(Theme.Font.headline)
                         .foregroundStyle(Theme.Color.textPrimary)
 
-                    HStack(spacing: Theme.Spacing.sm) {
-                        ForEach(ComposerViewModel.RatingChoice.allCases, id: \.self) { option in
-                            chip(option)
-                        }
-                    }
+                    RecommendationPicker(value: $choice, isCompact: true)
 
                     note
 
@@ -65,14 +61,14 @@ struct LogEditSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let result = ComposerViewModel.RatingChoice.postValues(for: choice)
+                        let result = Recommendation.postValues(for: choice)
                         onSave(result.action, result.rating, caption)
                     }
                     .accessibilityIdentifier("rating_edit_save")
                 }
             }
             .onAppear {
-                choice = ComposerViewModel.RatingChoice(rating: item.post.rating)
+                choice = Recommendation(rating: item.post.rating)
                 caption = item.post.caption ?? ""
             }
         }
@@ -98,27 +94,6 @@ struct LogEditSheet: View {
     /// `loggedOnLabel`.
     private var loggedOn: String {
         item.post.createdAt.formatted(.dateTime.day().month(.abbreviated).year())
-    }
-
-    private func chip(_ option: ComposerViewModel.RatingChoice) -> some View {
-        let isSelected = choice == option
-        return Button {
-            // Tapping the current choice clears it, so skipping needs no
-            // separate control — same rule as the composer's chips.
-            choice = isSelected ? nil : option
-        } label: {
-            Label(option.title, systemImage: option.systemImage)
-                .font(Theme.Font.body.weight(.medium))
-                .foregroundStyle(isSelected ? Theme.Color.onAccent : Theme.Color.textPrimary)
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.sm)
-                .background(
-                    isSelected ? Theme.Color.accent : Theme.Color.surface,
-                    in: .capsule
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
