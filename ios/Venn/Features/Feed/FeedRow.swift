@@ -13,9 +13,11 @@ import SwiftUI
 /// its own line at its own size. Five bands of text around one picture, and
 /// a post roughly a third taller than this one for no extra information.
 ///
-/// The cover opens the title's detail screen, so every host has to register
-/// `.navigationDestination(for: Media.self)` — the row pushes a value, not
-/// a view.
+/// The cover opens the title's detail screen. How it opens is the host's
+/// call: give ``onOpenMedia`` and the cover hands the title back for the
+/// host to present however it likes; leave it nil and the cover pushes
+/// `feedPost.media` onto the enclosing stack, which then has to register
+/// `.navigationDestination(for: Media.self)`.
 struct FeedRow<Overlay: View>: View {
     let feedPost: FeedPost
 
@@ -27,6 +29,11 @@ struct FeedRow<Overlay: View>: View {
     /// Runs the chosen action. The row does not own a service — the host
     /// screen does — so it hands the choice back up.
     var onLibraryAction: ((LibraryQuickAction) -> Void)?
+
+    /// Open the title's detail screen. Set by the feed, which shows it in
+    /// a sheet so the stream stays behind it; nil on the permalink, where
+    /// a push is right because there is no stream to keep your place in.
+    var onOpenMedia: ((Media) -> Void)?
 
     /// Open the add-to-list sheet. Separate from ``onLibraryAction``
     /// because it is the one entry in that menu that is not a single
@@ -112,22 +119,35 @@ struct FeedRow<Overlay: View>: View {
     /// hit-testable, and only the controls and the ⋯ accept touches. That
     /// is the same split web makes with `pointer-events`.
     private var artwork: some View {
-        NavigationLink(value: feedPost.media) {
-            MediaCoverTile(
-                title: feedPost.media.title,
-                kind: feedPost.media.kind,
-                coverURL: feedPost.media.coverURL,
-                height: nil,
-                cornerRadius: 0
-            )
+        cover
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { topBar }
+            .overlay(alignment: .bottom) { bottomBar }
+            .overlay(alignment: .topLeading) { libraryMenu }
+            // Clipped here rather than inside the tile, so the scrims take
+            // the corner radius with it instead of squaring off over it.
+            .clipShape(.rect(cornerRadius: Theme.Radius.lg))
+    }
+
+    /// A button when the host wants to present the detail itself, a link
+    /// when it wants the push. Both wrap the identical tile, so the two
+    /// paths cannot drift in how the artwork looks.
+    @ViewBuilder private var cover: some View {
+        if let onOpenMedia {
+            Button { onOpenMedia(feedPost.media) } label: { coverTile }
+        } else {
+            NavigationLink(value: feedPost.media) { coverTile }
         }
-        .buttonStyle(.plain)
-        .overlay(alignment: .top) { topBar }
-        .overlay(alignment: .bottom) { bottomBar }
-        .overlay(alignment: .topLeading) { libraryMenu }
-        // Clipped here rather than inside the tile, so the scrims take the
-        // corner radius with it instead of squaring off over it.
-        .clipShape(.rect(cornerRadius: Theme.Radius.lg))
+    }
+
+    private var coverTile: some View {
+        MediaCoverTile(
+            title: feedPost.media.title,
+            kind: feedPost.media.kind,
+            coverURL: feedPost.media.coverURL,
+            height: nil,
+            cornerRadius: 0
+        )
     }
 
     /// The rating, on a shorter scrim of its own.

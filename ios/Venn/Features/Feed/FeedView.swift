@@ -14,6 +14,10 @@ struct FeedView: View {
     /// The post whose media is being filed. Held here rather than in the
     /// row so the sheet survives the list recycling the row under it.
     @State private var listing: FeedPost?
+    /// The title being read about, shown over the feed rather than pushed
+    /// on top of it. Held here for the same reason as ``listing``: the
+    /// sheet has to outlive the row that opened it.
+    @State private var opened: Media?
 
     /// The viewer, for likes and comments on the post detail screen.
     private var signedInUserID: UUID? {
@@ -62,6 +66,9 @@ struct FeedView: View {
                             listing = nil
                         }
                     }
+                }
+                .sheet(item: $opened) { media in
+                    MediaDetailSheet(media: media) { opened = nil }
                 }
                 .toolbar(.hidden, for: .navigationBar)
                 .containerBackground(for: .navigation) {
@@ -170,7 +177,8 @@ struct FeedView: View {
                         )
                     }
                 },
-                onAddToList: { listing = feedPost }
+                onAddToList: { listing = feedPost },
+                onOpenMedia: { opened = $0 }
             )
         } else {
             FeedRow(feedPost: feedPost)

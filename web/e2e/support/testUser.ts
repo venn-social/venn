@@ -132,3 +132,60 @@ async function mintOneTimeCode(admin: SupabaseClient): Promise<string> {
   if (!code) throw new Error("Supabase returned no email_otp for the generated link.");
   return code;
 }
+
+/**
+ * A title in the test user's own feed, created if it is not already there.
+ *
+ * `fetchFeedPage` includes your own posts alongside the people you follow,
+ * so one post by the fixture user is enough to give the feed a cover to
+ * tap — without depending on who `e2etester` happens to follow this week,
+ * which is exactly the dependency the rest of this suite avoids.
+ *
+ * Idempotent and never deleted. A run that dies mid-test leaves one row
+ * rather than a growing pile, and the next run reuses it: the unique index
+ * on (external_source, external_id) makes the media row a fixture, and the
+ * post is only inserted when the pair has none.
+ *
+ * `external_source` is `'e2e'`, which matches no provider, so the detail
+ * screen renders its own row and then reports the enrichment unavailable —
+ * the state a test should be looking at anyway, since it is the one a
+ * reader sees whenever a provider is down.
+ */
+export async function seedOwnPost(): Promise<{ title: string }> {
+  const title = "A Title For The Dialog";
+  const admin = adminClient();
+  const userId = await ensureUser(admin);
+
+  const { data: media, error: mediaError } = await admin
+    .from("media")
+    .upsert(
+      {
+        kind: "film",
+        title,
+        year: 2020,
+        primary_creator: "E2E Fixture",
+        external_source: "e2e",
+        external_id: "detail-dialog"
+      },
+      { onConflict: "external_source,external_id" }
+    )
+    .select("id")
+    .single();
+  if (mediaError) throw new Error(`Could not seed the fixture media: ${mediaError.message}`);
+
+  const { data: existing, error: lookupError } = await admin
+    .from("posts")
+    .select("id")
+    .eq("author_id", userId)
+    .eq("media_id", media.id)
+    .limit(1);
+  if (lookupError) throw new Error(`Could not read the fixture post: ${lookupError.message}`);
+  if (existing && existing.length > 0) return { title };
+
+  const { error: postError } = await admin
+    .from("posts")
+    .insert({ author_id: userId, media_id: media.id, action: "logged" });
+  if (postError) throw new Error(`Could not seed the fixture post: ${postError.message}`);
+
+  return { title };
+}

@@ -27,6 +27,7 @@ struct FeedPostCardView: View {
     let service: any SocialServicing
     var onLibraryAction: ((LibraryQuickAction) -> Void)?
     var onAddToList: (() -> Void)?
+    var onOpenMedia: ((Media) -> Void)?
 
     @State private var expanded = false
     @State private var commentsViewModel: PostDetailViewModel?
@@ -44,6 +45,7 @@ struct FeedPostCardView: View {
                 feedPost: feedPost,
                 viewerID: viewerID,
                 onLibraryAction: onLibraryAction,
+                onOpenMedia: onOpenMedia,
                 onAddToList: onAddToList
             ) {
                 controls
