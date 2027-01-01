@@ -95,24 +95,26 @@ struct ComposerSearchRankingTests {
         ]
         // Open Library spending its whole deadline, in miniature. On the
         // live site this was eleven seconds, and sixty rows from three
-        // other catalogs waited behind it.
-        service.delaysByKind = [.book: .milliseconds(600)]
+        // other catalogs waited behind it. Generous, because the window
+        // being asserted on has to survive a loaded CI runner.
+        service.delaysByKind = [.book: .milliseconds(900)]
 
         let viewModel = ComposerViewModel(service: service)
         viewModel.search("dune", kinds: [.movie, .book])
 
-        // The film is on screen while the book catalog is still talking.
+        // The film is on screen while the book catalog is still talking:
+        // somewhere between the 300 ms debounce and the book's 900 ms.
         var sawPartial = false
-        for _ in 0..<20 {
+        for _ in 0..<50 {
             try? await Task.sleep(for: .milliseconds(50))
-            if case let .results(results) = viewModel.searchState, results.map(\.id) == ["1"] {
+            if case let .results(results) = viewModel.searchState, results.map(\.externalID) == ["1"] {
                 sawPartial = true
                 break
             }
         }
         #expect(sawPartial)
 
-        #expect(await settledResults(of: viewModel).map(\.id) == ["1", "2"])
+        #expect(await settledResults(of: viewModel).map(\.externalID) == ["1", "2"])
     }
 
     @Test
@@ -123,7 +125,7 @@ struct ComposerSearchRankingTests {
             .movie: [],
             .book: [candidate("Dune", kind: .book, id: "1")],
         ]
-        service.delaysByKind = [.book: .milliseconds(400)]
+        service.delaysByKind = [.book: .milliseconds(900)]
 
         let viewModel = ComposerViewModel(service: service)
         viewModel.search("dune", kinds: [.movie, .book])
@@ -131,10 +133,12 @@ struct ComposerSearchRankingTests {
         // Publishing every answer would put an empty-results state on
         // screen the moment TMDB came back with nothing, which says "we
         // found nothing" before that is known. It must stay `.searching`.
-        try? await Task.sleep(for: .milliseconds(380))
+        // Read after the 300 ms debounce and well before the book's
+        // 900 ms, with room either side for a slow runner.
+        try? await Task.sleep(for: .milliseconds(500))
         #expect(viewModel.searchState == .searching)
 
-        #expect(await settledResults(of: viewModel).map(\.id) == ["1"])
+        #expect(await settledResults(of: viewModel).map(\.externalID) == ["1"])
     }
 
     @Test
