@@ -84,18 +84,102 @@ struct ComposerSearchRankingTests {
         #expect(results.map(\.title) == ["Dune"])
     }
 
+    // MARK: - When the results appear
+
+    @Test
+    func resultsAppearAsEachCatalogAnswersRatherThanWhenTheLastOneDoes() async {
+        let service = FakeComposerService()
+        service.resultsByKind = [
+            .movie: [candidate("Dune", kind: .movie, id: "1")],
+            .book: [candidate("Dune", kind: .book, id: "2")],
+        ]
+        // Open Library spending its whole deadline, in miniature. On the
+        // live site this was eleven seconds, and sixty rows from three
+        // other catalogs waited behind it.
+        service.delaysByKind = [.book: .milliseconds(600)]
+
+        let viewModel = ComposerViewModel(service: service)
+        viewModel.search("dune", kinds: [.movie, .book])
+
+        // The film is on screen while the book catalog is still talking.
+        var sawPartial = false
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(50))
+            if case let .results(results) = viewModel.searchState, results.map(\.id) == ["1"] {
+                sawPartial = true
+                break
+            }
+        }
+        #expect(sawPartial)
+
+        #expect(await settledResults(of: viewModel).map(\.id) == ["1", "2"])
+    }
+
+    @Test
+    func aSlowCatalogDoesNotBrieflyReadAsNothingFound() async {
+        let service = FakeComposerService()
+        // Nothing from the fast catalog, everything from the slow one.
+        service.resultsByKind = [
+            .movie: [],
+            .book: [candidate("Dune", kind: .book, id: "1")],
+        ]
+        service.delaysByKind = [.book: .milliseconds(400)]
+
+        let viewModel = ComposerViewModel(service: service)
+        viewModel.search("dune", kinds: [.movie, .book])
+
+        // Publishing every answer would put an empty-results state on
+        // screen the moment TMDB came back with nothing, which says "we
+        // found nothing" before that is known. It must stay `.searching`.
+        try? await Task.sleep(for: .milliseconds(380))
+        #expect(viewModel.searchState == .searching)
+
+        #expect(await settledResults(of: viewModel).map(\.id) == ["1"])
+    }
+
+    @Test
+    func anAllSearchThatFindsNothingStillEndsInAnEmptyResult() async {
+        let service = FakeComposerService()
+        service.resultsByKind = [.movie: [], .book: []]
+
+        let viewModel = ComposerViewModel(service: service)
+        viewModel.search("qwertyuiop", kinds: [.movie, .book])
+
+        // The one publish that is allowed to be empty is the last one.
+        #expect(await settledResults(of: viewModel).isEmpty)
+    }
+
     // MARK: - Helpers
 
     /// Wait out the 300 ms debounce and the fake's delays, then read the
-    /// results. Fails the test by returning empty if they never arrive.
+    /// results once they stop changing.
+    ///
+    /// Not the *first* `.results`: each catalog's answer is published as it
+    /// arrives, so the first one is partial by design and a helper that
+    /// returned it would be asserting against whichever provider happened
+    /// to be quickest. Fails the test by returning empty if the results
+    /// never arrive or never settle.
     private func settledResults(of viewModel: ComposerViewModel) async -> [MediaCandidate] {
-        for _ in 0..<40 {
+        var lastSeen: [String]?
+        var stableReads = 0
+        for _ in 0..<60 {
             if case let .results(results) = viewModel.searchState {
-                return results
+                let ids = results.map(\.id)
+                if ids == lastSeen {
+                    stableReads += 1
+                    // 150 ms of quiet, which outlasts every delay these
+                    // tests ask the fake for.
+                    if stableReads >= 3 {
+                        return results
+                    }
+                } else {
+                    lastSeen = ids
+                    stableReads = 0
+                }
             }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        Issue.record("search never produced results")
+        Issue.record("search never settled")
         return []
     }
 

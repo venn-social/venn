@@ -80,11 +80,23 @@ export async function catalogFetch<T>(
         if (error.failure !== "unavailable") throw error;
         last = error;
       } else {
-        // AbortError from the timeout, or DNS/socket trouble.
+        // The deadline firing, or DNS/socket trouble.
         last = new CatalogError(
           "unavailable",
           `${options.provider} did not answer: ${error instanceof Error ? error.message : "unknown"}`
         );
+        // A deadline that has already expired is not a transient fault, and
+        // retrying it does not cost "one second" the way retrying a 500
+        // does — it costs another whole TIMEOUT_MS. The caller is a fan-out
+        // over four providers whose slowest member sets the speed of the
+        // entire search, so this one retry was the difference between a
+        // 7-second search and a 14-second one: Open Library timing out
+        // twice on "the bear" held back 60 results that three other
+        // catalogs had already returned in 2.4 seconds.
+        //
+        // A socket or DNS blip still gets its second ask: those fail in
+        // milliseconds, so asking again is genuinely cheap.
+        if (error instanceof Error && error.name === "TimeoutError") throw last;
       }
     }
   }

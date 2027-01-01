@@ -5,6 +5,11 @@ import Foundation
 /// its own wire format; the request execution and HTTP-status → `AppError`
 /// mapping live here so the policy is defined once (ADR 0006).
 enum ExternalAPI {
+    /// Long enough for a cold Open Library, short enough that a provider
+    /// which is simply not answering does not define how long a search
+    /// takes. Mirrors `TIMEOUT_MS` in `web/lib/catalog/http.ts`.
+    static let deadlineSeconds: TimeInterval = 6
+
     /// Perform a GET and map non-2xx statuses to semantic `AppError`s:
     /// 401/403 → `.unauthorized`, 429/503 → `.rateLimited` (503 is
     /// "overloaded, retry later" — same user guidance as a rate limit),
@@ -16,6 +21,11 @@ enum ExternalAPI {
         userAgent: String? = nil
     ) async throws -> Data {
         var request = URLRequest(url: url)
+        // A deadline, matching `TIMEOUT_MS` in the web port's `http.ts`.
+        // URLSession's default is 60 seconds, and an "All" search waits on
+        // every catalog it asked: one slow provider could hold the other
+        // three for a minute. Open Library is the one that does it.
+        request.timeoutInterval = deadlineSeconds
         if let userAgent {
             request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         }

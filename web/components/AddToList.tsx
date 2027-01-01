@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CandidateList } from "@/components/CandidateList";
-import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
+import { searchCatalog } from "@/lib/catalogSearch";
 import { upsertMedia } from "@/lib/compose";
 import { addToList } from "@/lib/lists";
 import type { MediaKind } from "@/lib/media";
@@ -53,28 +53,31 @@ export function AddToList({ listId, nextPosition }: AddToListProps) {
     const term = query.trim();
     if (term.length === 0) return;
 
+    const controller = new AbortController();
+
     const timer = setTimeout(async () => {
       setSearching(true);
-      try {
-        const response = await fetch(
-          `/api/catalog/search?kind=${kind}&q=${encodeURIComponent(term)}`
-        );
-        const json = await response.json();
-        if (!response.ok) throw new Error(json.error ?? "Search failed.");
-        // One kind, so there is nothing to interleave — but a title typed
-        // in full still deserves to be above things that merely share a
-        // word with it, which is the other half of `rankCandidates`.
-        setCandidates(rankCandidates(term, [(json.candidates ?? []) as MediaCandidate[]]));
-        setError("");
-      } catch {
-        setCandidates([]);
-        setError("Search failed.");
-      } finally {
-        setSearching(false);
-      }
+      // One kind, so there is nothing to interleave — but a title typed in
+      // full still deserves to be above things that merely share a word
+      // with it, which is the other half of `rankCandidates`. Shared with
+      // Explorer and the composer so all three search boxes drop a stale
+      // answer the same way.
+      await searchCatalog(
+        term,
+        [kind],
+        (update) => {
+          setCandidates(update.candidates);
+          setSearching(update.searching);
+          setError(update.error ?? "");
+        },
+        { signal: controller.signal }
+      );
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, kind]);
 
   async function handlePick(candidate: MediaCandidate) {
