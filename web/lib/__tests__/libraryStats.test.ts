@@ -21,6 +21,7 @@ function item(kind: MediaKind, rating: number | null = null): LibraryItem {
       year: 2020,
       primaryCreator: null,
       coverUrl: null,
+      coverPath: null,
       externalId: null,
       externalSource: null
     }

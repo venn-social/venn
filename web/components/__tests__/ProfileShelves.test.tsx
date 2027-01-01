@@ -49,6 +49,7 @@ function item(
       year: 2020,
       primaryCreator: "Susanna Clarke",
       coverUrl: null,
+      coverPath: null,
       externalSource: null,
       externalId: null,
     },

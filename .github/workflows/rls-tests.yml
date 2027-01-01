@@ -112,3 +112,16 @@ jobs:
           psql -h localhost -U postgres -d in_progress_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/in_progress_test.sql
+
+      # Everything report_cover() refuses: somebody else's upload, an upload
+      # that isn't there, an unknown reason, a second report from the same
+      # person — plus the adoption rule, which is the whole feature.
+      - name: Cover reports
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c 'create database cover_reports_test'
+          sudo cp supabase/migrations/20270101140000_cover_reports.sql /mig.sql
+          psql -h localhost -U postgres -d cover_reports_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/cover_reports_test.sql

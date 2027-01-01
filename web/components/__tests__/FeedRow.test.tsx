@@ -17,6 +17,7 @@ function post(overrides: Partial<FeedPost> = {}): FeedPost {
       year: 2023,
       primaryCreator: "Celine Song",
       coverUrl: "https://example.test/cover.jpg",
+      coverPath: null,
       externalSource: "tmdb" as const,
       externalId: "1"
     },

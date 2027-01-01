@@ -16,6 +16,7 @@ function item(id: string): LibraryItem {
       year: null,
       primaryCreator: null,
       coverUrl: null,
+      coverPath: null,
       externalSource: null,
       externalId: null
     }

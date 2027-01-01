@@ -32,6 +32,7 @@ function item(id: string, options: Options = {}): LibraryItem {
       year: options.year ?? null,
       primaryCreator: null,
       coverUrl: null,
+      coverPath: null,
       externalSource: null,
       externalId: null
     }

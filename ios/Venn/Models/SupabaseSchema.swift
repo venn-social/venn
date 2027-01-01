@@ -63,6 +63,9 @@ enum MediaSchema {
         let year: Int?
         let primaryCreator: String?
         let coverUrl: String?
+        /// Set when a reader supplied the picture. See the cover_reports
+        /// migration for why this is a path and not a URL.
+        let coverPath: String?
         let externalId: String?
         let externalSource: String?
         let createdAt: Date
@@ -75,6 +78,7 @@ enum MediaSchema {
             case year
             case primaryCreator = "primary_creator"
             case coverUrl = "cover_url"
+            case coverPath = "cover_path"
             case externalId = "external_id"
             case externalSource = "external_source"
             case createdAt = "created_at"
@@ -88,6 +92,7 @@ enum MediaSchema {
             year: Int?,
             primaryCreator: String?,
             coverUrl: String?,
+            coverPath: String? = nil,
             externalId: String?,
             externalSource: String?,
             createdAt: Date,
@@ -99,6 +104,7 @@ enum MediaSchema {
             self.year = year
             self.primaryCreator = primaryCreator
             self.coverUrl = coverUrl
+            self.coverPath = coverPath
             self.externalId = externalId
             self.externalSource = externalSource
             self.createdAt = createdAt

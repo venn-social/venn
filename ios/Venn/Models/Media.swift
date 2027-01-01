@@ -11,6 +11,10 @@ struct Media: Identifiable, Equatable, Hashable {
     let year: Int?
     let primaryCreator: String?
     let coverURL: URL?
+    /// Set when a reader supplied the picture rather than the catalog. Kept
+    /// alongside ``coverURL`` — which already resolves to it — so a surface
+    /// can tell the two apart without a second fetch. See ``CoverReport``.
+    let coverPath: String?
     let externalID: String?
     let externalSource: ExternalSource?
     let createdAt: Date
@@ -23,6 +27,7 @@ struct Media: Identifiable, Equatable, Hashable {
         year: Int?,
         primaryCreator: String?,
         coverURL: URL?,
+        coverPath: String? = nil,
         externalID: String?,
         externalSource: ExternalSource?,
         createdAt: Date,
@@ -34,6 +39,7 @@ struct Media: Identifiable, Equatable, Hashable {
         self.year = year
         self.primaryCreator = primaryCreator
         self.coverURL = coverURL
+        self.coverPath = coverPath
         self.externalID = externalID
         self.externalSource = externalSource
         self.createdAt = createdAt
@@ -100,7 +106,15 @@ extension Media {
         title = row.title
         year = row.year
         primaryCreator = row.primaryCreator
-        coverURL = row.coverUrl.flatMap(URL.init(string:))
+        // A reader's replacement wins over the catalog's. Resolved here, at
+        // the one boundary every surface goes through, so the feed, the
+        // shelves, the lists and the detail screen all pick it up without
+        // knowing it exists — the alternative was the same two-line
+        // preference repeated at a dozen cover call sites, nine of which
+        // would have been missed.
+        coverPath = row.coverPath
+        coverURL = row.coverPath.flatMap(CoverReport.publicURL(forPath:))
+            ?? row.coverUrl.flatMap(URL.init(string:))
         externalID = row.externalId
         externalSource = row.externalSource.flatMap(ExternalSource.init(rawValue:))
         createdAt = row.createdAt

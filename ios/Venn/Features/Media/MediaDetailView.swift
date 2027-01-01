@@ -26,6 +26,9 @@ struct MediaDetailView: View {
     /// the sheet's when it was presented.
     @State private var openedProfile: FriendStanding?
     @State private var composerViewModel: ComposerViewModel?
+    /// The cover report sheet, while it is open. Carries its own view-model
+    /// so one dismissal resets the whole pass.
+    @State private var coverReport: CoverReportViewModel?
 
     var body: some View {
         Screen(padding: EdgeInsets()) {
@@ -34,7 +37,8 @@ struct MediaDetailView: View {
                     MediaDetailHeader(
                         media: media,
                         detail: loadedDetail ?? .empty,
-                        onLog: logAction
+                        onLog: logAction,
+                        onReportCover: openCoverReport
                     )
 
                     // Under the header and above the catalog's own copy:
@@ -68,6 +72,9 @@ struct MediaDetailView: View {
             if let composerViewModel {
                 ComposerSheetView(viewModel: composerViewModel)
             }
+        }
+        .sheet(item: $coverReport) { reportViewModel in
+            CoverReportSheet(viewModel: reportViewModel) { coverReport = nil }
         }
         .navigationDestination(item: $openedProfile) { standing in
             PublicProfileView(profile: standing.profile)
@@ -135,6 +142,20 @@ struct MediaDetailView: View {
     private var logAction: (() -> Void)? {
         guard viewModel?.logCandidate != nil else { return nil }
         return presentComposer
+    }
+
+    /// Nil when nobody is signed in: `report_cover()` refuses an anonymous
+    /// call, so offering the control would be offering a dead end.
+    private var openCoverReport: (() -> Void)? {
+        guard case let .signedIn(session) = authState.status else { return nil }
+        return {
+            coverReport = CoverReportViewModel(
+                mediaID: media.id,
+                hasCover: media.coverURL != nil,
+                userID: session.user.id,
+                service: CoverReportService(client: clientProvider.client)
+            )
+        }
     }
 
     private var loadedDetail: MediaDetail? {

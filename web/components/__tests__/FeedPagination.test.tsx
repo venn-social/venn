@@ -76,6 +76,7 @@ function post(id: string, createdAt: string): FeedPost {
       // FeedRow also prints it inside the cover placeholder, so a plain
       // getByText would match twice.
       coverUrl: `https://example.test/${id}.jpg`,
+      coverPath: null,
       externalSource: "tmdb" as const,
       externalId: id
     },

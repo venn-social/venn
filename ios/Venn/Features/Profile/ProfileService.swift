@@ -350,7 +350,8 @@ private struct LibraryItemRow: Decodable {
 
     static let selectClause =
         "id, author_id, media_id, action, rating, caption, created_at, hall_position, " +
-        "media!inner(id, kind, title, year, primary_creator, cover_url, external_id, external_source, created_at)"
+        "media!inner(id, kind, title, year, primary_creator, cover_url, cover_path, external_id, " +
+        "external_source, created_at)"
 }
 
 private extension LibraryItem {

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { CoverReport } from "@/components/CoverReport";
 import { DetailUnavailable } from "@/components/DetailUnavailable";
 import { MediaCover } from "@/components/MediaCover";
 import { StarIcon } from "@/components/Icon";
@@ -74,6 +75,14 @@ export async function MediaDetail({ id }: MediaDetailProps) {
       <div className="flex items-start gap-4">
         <div className="w-[120px] shrink-0">
           <MediaCover media={media} />
+          {/* Under the picture, because that is the only place on the screen
+              where "this one is wrong" means anything. */}
+          <CoverReport
+            userId={user.id}
+            mediaId={media.id}
+            mediaTitle={media.title}
+            hasCover={Boolean(media.coverUrl)}
+          />
         </div>
 
         <div className="flex flex-1 flex-col gap-1">
