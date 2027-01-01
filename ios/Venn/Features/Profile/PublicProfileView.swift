@@ -150,6 +150,10 @@ struct PublicProfileView: View {
                     available: arrangements
                 )
             }
+            // Shown here too, and for the same reason web shows it on
+            // somebody else's shelves: the shape of what a person has got
+            // through is the question you came to their profile with.
+            LibraryStatsView(items: items)
             ProfileShelfGallery(
                 items: items,
                 emptyMessage: LocalizedStringKey(shelf.emptyMessage(mine: false)),

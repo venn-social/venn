@@ -208,51 +208,18 @@ struct ProfileView: View {
     }
 
     private func shelfGallery(_ snapshot: ProfileSnapshot, shelf: ProfileShelf) -> some View {
-        let all = snapshot.items(on: shelf)
-        let shown = kindFilter.map { kind in all.filter { $0.media.kind == kind } } ?? all
-        let emptyMessage: LocalizedStringKey = if all.isEmpty {
-            LocalizedStringKey(shelf.emptyMessage(mine: true))
-        } else {
-            "Nothing of that type here yet."
-        }
-
-        let arrangements = LibraryArrangement.available(for: shown)
-        let arrangement = arrangements.contains(chosenArrangement) ? chosenArrangement : .recent
-
-        return VStack(spacing: Theme.Spacing.sm) {
-            // One row: what is shown on the left, how it is laid out on the
-            // right. The kind filter hides itself when a shelf holds a
-            // single kind, so the glyph keeps its own box to stay put.
-            HStack(spacing: Theme.Spacing.sm) {
-                MediaKindFilter(
-                    selection: $kindFilter,
-                    available: Set(all.map(\.media.kind))
-                )
-                Spacer(minLength: 0)
-                LibraryArrangementMenu(
-                    selection: $chosenArrangement,
-                    available: arrangements
-                )
-                .padding(.trailing, Theme.Spacing.lg)
+        ProfileShelfSection(
+            all: snapshot.items(on: shelf),
+            shelf: shelf,
+            kindFilter: $kindFilter,
+            arrangementChoice: $chosenArrangement,
+            onEdit: { editingItem = $0 },
+            onRemove: { item in Task { await remove(item, from: shelf) } },
+            onMove: { item, step in Task { await move(item, step) } },
+            onReorder: { order, over in
+                Task { await reorder(order, on: shelf, in: over) }
             }
-            ProfileShelfGallery(
-                items: shown,
-                emptyMessage: emptyMessage,
-                arrangement: arrangement,
-                // Reordering is only coherent over the whole shelf in its
-                // own order — dragging inside a filtered or re-sorted view
-                // would write positions that describe nothing on screen.
-                canEdit: kindFilter == nil,
-                onEdit: { editingItem = $0 },
-                onRemove: { item in Task { await remove(item, from: shelf) } },
-                move: ShelfMove.forward(from: shelf),
-                onMove: { item in
-                    guard let step = ShelfMove.forward(from: shelf) else { return }
-                    Task { await move(item, step) }
-                },
-                onReorder: { order in Task { await reorder(order, on: shelf, in: shown) } }
-            )
-        }
+        )
     }
 
     /// Covers themselves now open the title, so the editable list needs its

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LibraryArrangementMenu } from "@/components/LibraryArrangementMenu";
+import { LibraryStats } from "@/components/LibraryStats";
 import { LibraryTile } from "@/components/LibraryTile";
 import { LogEditor } from "@/components/LogEditor";
 import { MediaKindFilter, type KindFilter } from "@/components/MediaKindFilter";
@@ -344,6 +345,11 @@ export function ProfileShelves({
           available={arrangements}
         />
       </div>
+
+      {/* Under the filter rather than over it: the filter is what decides
+          whether this is here at all, so it has to be the thing you reach
+          first. Narrowed to one kind it hides itself — see the component. */}
+      {kind === null && <LibraryStats items={items} />}
 
       {movingId && (
         // The mode has to announce itself. Picking "Reorder" out of a menu
