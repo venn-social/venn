@@ -279,12 +279,20 @@ final class FakeComposerService: ComposerServicing, @unchecked Sendable {
     /// How long a kind's catalog takes to answer, so a test can make the
     /// slow one the catalog whose results must still come first.
     var delaysByKind: [MediaKind: Duration] = [:]
+    /// Catalogs that have finished answering, counted *after* the delay.
+    ///
+    /// Results are published as each catalog answers, so "the list stopped
+    /// changing" does not mean the search is over — it is exactly what
+    /// waiting on a slow catalog looks like. A test that wants the final
+    /// list waits on this instead of on a quiet period.
+    private(set) var completedSearches = 0
 
     func search(query _: String, kind: MediaKind, page _: Int) async throws -> [MediaCandidate] {
         searchCallCount += 1
         if let delay = delaysByKind[kind] {
             try? await Task.sleep(for: delay)
         }
+        completedSearches += 1
         if let results = resultsByKind[kind] {
             return results
         }

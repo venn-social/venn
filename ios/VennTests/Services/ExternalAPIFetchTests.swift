@@ -41,6 +41,23 @@ struct ExternalAPIFetchTests {
         #expect(seen == "venn-test/1.0")
     }
 
+    @Test
+    func everyRequestCarriesADeadline() async throws {
+        // URLSession's default is 60 seconds, and an "All" search waits on
+        // every catalog it asked — so without this one slow provider could
+        // hold the other three for a minute. Open Library is the one that
+        // does it: it spends its whole deadline on queries like "the bear".
+        _ = try await fetch(status: 200)
+        #expect(StubURLProtocol.lastRequest?.timeoutInterval == ExternalAPI.deadlineSeconds)
+    }
+
+    @Test
+    func deadlineMatchesTheWebPort() {
+        // `TIMEOUT_MS` in web/lib/catalog/http.ts. The two platforms share
+        // the providers, so they share the patience (CLAUDE.md rule 17).
+        #expect(ExternalAPI.deadlineSeconds == 6)
+    }
+
     // MARK: - Plumbing
 
     private func fetch(

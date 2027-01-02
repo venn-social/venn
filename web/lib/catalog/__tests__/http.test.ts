@@ -82,7 +82,7 @@ describe("catalogFetch", () => {
   });
 
   it("treats a transport failure as unavailable and retries it", async () => {
-    // AbortError from the deadline lands here too.
+    // A socket or DNS blip fails in milliseconds, so asking again is cheap.
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new Error("aborted"))
@@ -93,6 +93,22 @@ describe("catalogFetch", () => {
       ok: true
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a request that already spent its whole deadline", async () => {
+    // Unlike a 500, which comes back fast, retrying a timeout costs
+    // another full TIMEOUT_MS. The caller fans out over four providers and
+    // the slowest one sets the speed of the search, so this retry was the
+    // difference between a 7-second search and a 14-second one.
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    const fetchMock = vi.fn().mockRejectedValue(timeout);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(catalogFetch("https://x.test", { provider: "P" })).rejects.toMatchObject({
+      failure: "unavailable"
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("sends a deadline with every request", async () => {

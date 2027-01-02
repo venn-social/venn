@@ -322,8 +322,27 @@ final class ComposerViewModel {
                     }
                     for await (index, results) in group {
                         groups[index] = results
+                        guard !Task.isCancelled else { return }
+                        // Publish as each catalog answers rather than once
+                        // the last one has. Waiting for all four made the
+                        // slowest provider the speed of the whole search:
+                        // TMDB answers in about two seconds and Open
+                        // Library can spend its entire deadline, so rows
+                        // that were already in hand sat unshown.
+                        //
+                        // Only when there is something to show — replacing
+                        // "Searching…" with an empty-results state while
+                        // three catalogs are still talking would say "we
+                        // found nothing" before that is known.
+                        let sofar = CandidateRanking.rank(query: query, groups: groups)
+                        if !sofar.isEmpty {
+                            searchState = .results(sofar)
+                        }
                     }
                 }
+                guard !Task.isCancelled else { return }
+                // The last word, which is also the only one that may be
+                // empty: by here every catalog has had its say.
                 searchState = .results(CandidateRanking.rank(query: query, groups: groups))
             }
         } catch let error as AppError {

@@ -8,8 +8,8 @@ import { ChevronLeftIcon, StarIcon } from "@/components/Icon";
 import { searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { SearchPanel } from "@/components/SearchPanel";
 import { RecommendationPicker } from "@/components/RecommendationPicker";
-import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
+import { searchCatalog } from "@/lib/catalogSearch";
 import {
   createPost,
   fetchExistingLog,
@@ -200,35 +200,36 @@ export function Composer({
     const trimmed = query.trim();
     if (trimmed.length === 0) return;
 
+    // Aborted by the cleanup, so a slow fan-out for an earlier term cannot
+    // land on top of a newer one.
+    const controller = new AbortController();
+
     const timer = setTimeout(async () => {
       setSearching(true);
-      try {
-        // "All" covers four kinds, so this is one request each rather than
-        // one request — the same shape Explorer uses for the same tabs.
-        const kinds = searchKindsFor(category);
-        const responses = await Promise.all(
-          kinds.map(async (mediaKind) => {
-            const response = await fetch(
-              `/api/catalog/search?kind=${mediaKind}&q=${encodeURIComponent(trimmed)}`
-            );
-            const json = await response.json();
-            if (!response.ok) throw new Error(json.error ?? "Search failed.");
-            return (json.candidates ?? []) as MediaCandidate[];
-          })
-        );
-        // Ranked, not concatenated: four catalogs each answered
-        // separately, and the order they resolved in is not information.
-        setCandidates(rankCandidates(trimmed, responses));
-        setError("");
-      } catch (searchError) {
-        setCandidates([]);
-        setError(searchError instanceof Error ? searchError.message : "Search failed.");
-      } finally {
-        setSearching(false);
-      }
+      // "All" covers four kinds, so this is one request each rather than
+      // one request — the same shape Explorer uses for the same tabs, and
+      // now literally the same code. This used to reject the whole
+      // `Promise.all` on the first non-ok response, which meant one
+      // provider having a bad minute emptied the list and showed an error
+      // even though the other three had answered. Logging something is the
+      // central action of the app; it should not need all four catalogs to
+      // be healthy.
+      await searchCatalog(
+        trimmed,
+        searchKindsFor(category),
+        (update) => {
+          setCandidates(update.candidates);
+          setSearching(update.searching);
+          setError(update.error ?? "");
+        },
+        { signal: controller.signal }
+      );
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, category]);
 
   async function submit(action: "log" | "watchlist") {

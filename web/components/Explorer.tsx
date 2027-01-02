@@ -5,8 +5,8 @@ import { CandidateList } from "@/components/CandidateList";
 import { browseKindFor, searchKindsFor, type ExploreCategory } from "@/components/CategoryChips";
 import { ProfileRow } from "@/components/ProfileRow";
 import { SearchPanel } from "@/components/SearchPanel";
-import { rankCandidates } from "@/lib/candidateRanking";
 import type { MediaCandidate } from "@/lib/catalog/types";
+import { searchCatalog } from "@/lib/catalogSearch";
 import { isRateLimited } from "@/lib/compose";
 import { saveCandidate } from "@/lib/library";
 import { searchProfiles } from "@/lib/people";
@@ -86,43 +86,50 @@ export function Explorer({ shelves = [], userId }: ExplorerProps) {
     const term = query.trim();
     if (term.length === 0) return;
 
+    // Aborted by the cleanup, so a slow fan-out for an earlier term cannot
+    // land on top of a newer one. `clearTimeout` alone only cancels a
+    // search that has not started yet.
+    const controller = new AbortController();
+
     const timer = setTimeout(async () => {
       setSearching(true);
       setError("");
       try {
         if (category === "people") {
-          setPeople(await searchProfiles(createClient(), term));
+          const found = await searchProfiles(createClient(), term);
+          if (controller.signal.aborted) return;
+          setPeople(found);
           setCandidates([]);
+          setSearching(false);
         } else {
-          const kinds = searchKindsFor(category);
-          const responses = await Promise.all(
-            kinds.map((kind) =>
-              fetch(`/api/catalog/search?kind=${kind}&q=${encodeURIComponent(term)}`).then(
-                (response) => response.json()
-              )
-            )
-          );
-          // Ranked, not concatenated — see `rankCandidates`. Explorer runs
-          // the same four requests as the composer and had the same
-          // "every film, then every book" order.
-          setCandidates(
-            rankCandidates(
-              term,
-              responses.map((json) => (json.candidates ?? []) as MediaCandidate[])
-            )
-          );
           setPeople([]);
+          // Ranked across the kinds that have answered so far, and
+          // re-ranked as the rest arrive — see `searchCatalog`. Waiting
+          // for all four made the slowest catalog the speed of the search.
+          await searchCatalog(
+            term,
+            searchKindsFor(category),
+            (update) => {
+              setCandidates(update.candidates);
+              setSearching(update.searching);
+              setError(update.error ?? "");
+            },
+            { signal: controller.signal }
+          );
         }
       } catch {
+        if (controller.signal.aborted) return;
         setError("Search failed.");
         setPeople([]);
         setCandidates([]);
-      } finally {
         setSearching(false);
       }
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, category]);
 
   return (
