@@ -25,7 +25,7 @@ struct ComposerSearchRankingTests {
         let viewModel = ComposerViewModel(service: service)
         viewModel.search("dune", kinds: [.movie, .album])
 
-        let results = await settledResults(of: viewModel)
+        let results = await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 2)
         #expect(results.map(\.title) == ["Dune", "Dune Soundtrack"])
     }
 
@@ -44,11 +44,13 @@ struct ComposerSearchRankingTests {
         // break the tie — the thing that used to be a race.
         service.delaysByKind = [.movie: .milliseconds(60)]
         viewModel.search("blade runner", kinds: [.movie, .book, .album])
-        let first = await settledResults(of: viewModel)
+        let first = await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 3)
 
         service.delaysByKind = [.album: .milliseconds(60)]
         viewModel.search("blade runner", kinds: [.movie, .book, .album])
-        let second = await settledResults(of: viewModel)
+        // Six, not three: the fake counts every catalog it has answered
+        // for, across both searches.
+        let second = await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 6)
 
         #expect(first.map(\.id) == second.map(\.id))
         #expect(first.map(\.kind) == [.movie, .book, .album])
@@ -66,7 +68,7 @@ struct ComposerSearchRankingTests {
         let viewModel = ComposerViewModel(service: service)
         viewModel.search("dune", kinds: [.movie])
 
-        let results = await settledResults(of: viewModel)
+        let results = await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 1)
         #expect(results.map(\.title) == ["Dune", "Dune: Part Two"])
     }
 
@@ -80,7 +82,7 @@ struct ComposerSearchRankingTests {
         let viewModel = ComposerViewModel(service: service)
         viewModel.search("dune", kinds: [.movie, .book])
 
-        let results = await settledResults(of: viewModel)
+        let results = await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 2)
         #expect(results.map(\.title) == ["Dune"])
     }
 
@@ -114,7 +116,10 @@ struct ComposerSearchRankingTests {
         }
         #expect(sawPartial)
 
-        #expect(await settledResults(of: viewModel).map(\.externalID) == ["1", "2"])
+        #expect(await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 2).map(\.externalID) == [
+            "1",
+            "2",
+        ])
     }
 
     @Test
@@ -138,7 +143,7 @@ struct ComposerSearchRankingTests {
         try? await Task.sleep(for: .milliseconds(500))
         #expect(viewModel.searchState == .searching)
 
-        #expect(await settledResults(of: viewModel).map(\.externalID) == ["1"])
+        #expect(await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 2).map(\.externalID) == ["1"])
     }
 
     @Test
@@ -150,38 +155,32 @@ struct ComposerSearchRankingTests {
         viewModel.search("qwertyuiop", kinds: [.movie, .book])
 
         // The one publish that is allowed to be empty is the last one.
-        #expect(await settledResults(of: viewModel).isEmpty)
+        #expect(await settledResults(of: viewModel, onceAllOf: service, haveAnswered: 2).isEmpty)
     }
 
     // MARK: - Helpers
 
-    /// Wait out the 300 ms debounce and the fake's delays, then read the
-    /// results once they stop changing.
+    /// The list as it stands once every catalog has answered.
     ///
-    /// Not the *first* `.results`: each catalog's answer is published as it
-    /// arrives, so the first one is partial by design and a helper that
-    /// returned it would be asserting against whichever provider happened
-    /// to be quickest. Fails the test by returning empty if the results
-    /// never arrive or never settle.
-    private func settledResults(of viewModel: ComposerViewModel) async -> [MediaCandidate] {
-        var lastSeen: [String]?
-        var stableReads = 0
-        for _ in 0..<60 {
-            if case let .results(results) = viewModel.searchState {
-                let ids = results.map(\.id)
-                if ids == lastSeen {
-                    stableReads += 1
-                    // 150 ms of quiet, which outlasts every delay these
-                    // tests ask the fake for.
-                    if stableReads >= 3 {
-                        return results
-                    }
-                } else {
-                    lastSeen = ids
-                    stableReads = 0
-                }
-            }
+    /// Waits on the fake's own completion count rather than on the results
+    /// going quiet. Each catalog's answer is published as it arrives, so a
+    /// list that has stopped changing is indistinguishable from a list that
+    /// is still waiting on a slow catalog — which is precisely the case
+    /// these tests set up. Returns empty, and fails the test, if the search
+    /// never finishes.
+    private func settledResults(
+        of viewModel: ComposerViewModel,
+        onceAllOf service: FakeComposerService,
+        haveAnswered expected: Int
+    ) async -> [MediaCandidate] {
+        for _ in 0..<80 {
             try? await Task.sleep(for: .milliseconds(50))
+            guard service.completedSearches >= expected else { continue }
+            // The publish that follows the last answer runs on this actor,
+            // so by the next tick it has already happened.
+            if case let .results(results) = viewModel.searchState {
+                return results
+            }
         }
         Issue.record("search never settled")
         return []
